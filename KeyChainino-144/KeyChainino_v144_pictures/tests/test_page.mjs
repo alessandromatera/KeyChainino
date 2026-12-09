@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import { KeyChaininoBoard, MATRIX } from '../../../../../simulator/src/core.mjs';
+import { KeyChaininoBoard, MATRIX } from '../../../../simulator/src/core.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const PAGE = path.resolve(HERE, '../upload/keychainino-pictures.html');

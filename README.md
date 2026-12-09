@@ -1,63 +1,32 @@
 # KeyChainino
 
-KeyChainino is the first keychain you can program with Arduino: a tiny game
-console with an LED matrix, two buttons and a coin cell. This repo holds
-the open-source firmware for every KeyChainino, plus an in-browser
-simulator of the KeyChainino 144.
+KeyChainino is a keychain you can program: a tiny game console with an LED matrix, buttons and a coin cell. This
+repository holds the open-source firmware of every KeyChainino.
 
 More at [keychainino.com](https://www.keychainino.com).
 
-## Boards and sketches
+## The boards
 
 | Folder | Board |
 |---|---|
-| `Sketch/KeyChainino_v4_144_LEDs/` | **KeyChainino 144**: ATmega328P, 12×12 LEDs (the current board) |
-| `Sketch/KeyChainino_v3_64_LEDs/` | KeyChainino v3: ATmega328P, 8×8 LEDs |
-| `Sketch/KeyChainino_v1_&_THT/`, `Sketch/Tutorial-WALLED/` | The original KeyChainino and the through-hole kit (THT), 5×6 LEDs |
-| `THT/`, `Schematic/` | THT kit schematics and board files |
+| [`KC-USB/`](KC-USB/) | **KeyChainino KC-USB**: WCH CH592X (RISC-V), 12 × 12 LEDs, a D-pad with A and B, a piezo, USB-C and a CR2032. 27 games and tools inside; new games and firmware go on over USB, from [KC Studio](https://studio.keychainino.com/) or as a file dropped on the board's drive |
+| [`KeyChainino-144/`](KeyChainino-144/) | **KeyChainino 144**: ATmega328P, 12 × 12 LEDs, two buttons. Arduino sketches, programmed over ISP |
+| [`KeyChainino-THT/`](KeyChainino-THT/) | **KeyChainino THT**, the through-hole kit: ATtiny84, 5 × 6 LEDs, two buttons. Arduino sketches, the Walled tutorial and the kit's schematics. The same sketches run on the original KeyChainino |
+| [`archive/`](archive/) | Older boards, kept as they were: the KeyChainino v3 (8 × 8 LEDs) and the original KeyChainino's schematic |
 
-### KeyChainino 144
+Each folder has its own README: how to build, how to put the firmware on the board, what each sketch or game is.
 
-Every sketch folder is self-contained, with no library to install:
+## Contributing
 
-| Sketch | What it is |
-|---|---|
-| `KeyChainino_v144_multigame` | The 17-game firmware with a menu: Bricks, Snake, Blocks, Invaders, Tennis, Tower, Frog, Flap, Racer, Echo, Jump, Catch, Whack, Dice, Life, Muncher and Steroids |
-| `KeyChainino_v144_bubble` | Bubble shooter |
-| `KeyChainino_v144_snake` | Snake, standalone |
-| `KeyChainino_v144_quest` | An adventure across 16 rooms: find the sword and two keys, then beat the dungeon boss |
-| `KeyChainino_v144_pictures` | A picture book for small children, with a web page where they draw their own pictures and send them to the KeyChainino |
-| `KeyChainino_v4_conta_punti` | Stitch and row counter for knitting and sewing |
-| `KeyChainino_pet` | A virtual pet to feed, clean and play with |
-| `KeyChainino_watch` | A clock: A+B shows the time |
-| `test_charlie` | LED matrix test |
-
-## Building and flashing
-
-The 144 is programmed over ISP (e.g. a USBasp). With
-[arduino-cli](https://arduino.github.io/arduino-cli/):
-
-```sh
-arduino-cli compile --fqbn arduino:avr:pro:cpu=8MHzatmega328 \
-  --output-dir build Sketch/KeyChainino_v4_144_LEDs/KeyChainino_v144_multigame
-
-avrdude -patmega328p -cusbasp -Pusb \
-  -U lfuse:w:0xe2:m -U hfuse:w:0xd7:m -U efuse:w:0xff:m \
-  -U flash:w:build/KeyChainino_v144_multigame.ino.hex:i
-```
-
-See [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for the hardware limits
-and how the sketch folders are organized.
-
-## Simulator
-
-Open `simulator/index.html` in a browser to play the KeyChainino 144
-without hardware. It runs the real compiled firmware, and you can drop
-your own `.hex` onto it. See [`simulator/README.md`](simulator/README.md).
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-GPL-2.0. See [LICENSE](LICENSE). The LED driver bundled with the pet
-and watch sketches derives from SparkFun's 8×7 Charlieplex LED Array
-library, and the scrolling text uses SparkFun's "Font 1". Both are
-public domain (Beerware).
+Free software under the [GNU General Public License, version 3](LICENSE). Games written with the KC-USB's KC API
+can carry any license their authors choose: see [`KC-USB/GAME-EXCEPTION.md`](KC-USB/GAME-EXCEPTION.md).
+
+The LED driver bundled with the 144's pet and watch sketches derives from SparkFun's 8×7 Charlieplex LED Array
+library, and the 144's scrolling text uses SparkFun's "Font 1": both are public domain (Beerware). The THT's dice
+sketch bundles Walter Anderson's Entropy library (GPL, version 3 or later).
+
+The KC-USB's hardware design (schematic, layout, production files) is not open and is not in this repository.

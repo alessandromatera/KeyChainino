@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseIntelHex, KeyChaininoBoard, MATRIX } from '../../../../../simulator/src/core.mjs';
+import { parseIntelHex, KeyChaininoBoard, MATRIX } from '../../../../simulator/src/core.mjs';
 import { PICTURES, ON_DEVICE_AT_START } from '../tools/pictures.mjs';
 import { Image } from '../tools/png.mjs';
 

@@ -25,7 +25,7 @@ const HERE = path.dirname(new URL(import.meta.url).pathname);
 const SKETCH = path.resolve(HERE, '..');
 const PAGE = path.join(SKETCH, 'upload', 'keychainino-pictures.html');
 /* the folder holding the KeyChainino repo, next to build/ and simulator/ */
-const WORKSPACE = path.resolve(SKETCH, '../../../..');
+const WORKSPACE = path.resolve(SKETCH, '../../..');
 const OUT_DIR = fs.existsSync(path.join(WORKSPACE, 'build'))
   ? path.join(WORKSPACE, 'build', 'pictures')
   : path.join(os.tmpdir(), 'keychainino-pictures-build');

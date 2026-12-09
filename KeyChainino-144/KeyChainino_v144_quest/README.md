@@ -92,15 +92,3 @@ arduino-cli compile --fqbn MiniCore:avr:328:clock=8MHz_internal KeyChainino_v144
 ```
 
 ~13.5 KB flash (41 %), ~620 B RAM (30 %).
-
-## Testing without hardware
-
-The repo's `simulator/` runs the real compiled hex cycle-accurately.
-Compile with `--output-dir build`, then drop
-`build/KeyChainino_v144_quest.ino.hex` onto `simulator/index.html` — or
-run the headless suites:
-
-```sh
-node simulator/src/test-quest.mjs        # boot, walk to the sword, save/resume
-node simulator/src/test-quest-story.mjs  # seeded saves: door/keys, boss, victory
-```

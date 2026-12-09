@@ -1,10 +1,27 @@
 # macOS
 .DS_Store
 
-# Compiler output (arduino-cli --output-dir build, listings, stray hex in sketch folders)
+# The 144 and THT sketches: compiler output (arduino-cli --output-dir build, listings, stray hex)
 /build/
 *.elf
 *.eep
 *.lst
 *.with_bootloader.*
-Sketch/**/*.hex
+KeyChainino-144/**/*.hex
+KeyChainino-THT/**/*.hex
+archive/**/*.hex
+
+# The KC-USB: built by make
+KC-USB/firmware/build/
+KC-USB/studio/api/build/
+KC-USB/simulator/index.html
+KC-USB/simulator/test/build/
+
+# The KC-USB: fetched or written by the tests
+KC-USB/simulator/test/riscv-tests/
+KC-USB/simulator/test/screenshots/
+
+# caches
+__pycache__/
+*.pyc
+node_modules/
