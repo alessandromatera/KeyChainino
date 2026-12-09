@@ -1,0 +1,85 @@
+/*
+ * kc_stock.ld.in: how a stock game's file is linked (tools/stock_games.py runs it through the C
+ * preprocessor, as studio/api/kc_game.ld.in). Like an owner's game file: its header first, then its code and
+ * constants at KC_LINK_AT (moved later by its fix-ups), every call into the system through the stubs (thunks.S)
+ * and the table at KC_API_PTR. Unlike it: no starting values (a stock game keeps its variables in the pool,
+ * zeroed when its card starts, or in the keep area), and the system's variables it names at their fixed
+ * addresses (kcabi.h, KcShared).
+ */
+#define KC_LINKER_SCRIPT
+#include "kcabi.h"
+#ifndef KC_LINK_AT
+#define KC_LINK_AT KC_LINK_BASE
+#endif
+#ifndef KC_KEEP_AT
+#define KC_KEEP_AT 0
+#endif
+
+ENTRY(kc_game)
+
+MEMORY
+{
+  SLOT (rx) : ORIGIN = KC_LINK_AT, LENGTH = KC_GAME_MAX
+  KEEP (rw) : ORIGIN = KC_KEEP_BASE + KC_KEEP_AT, LENGTH = KC_KEEP_BYTES - KC_KEEP_AT
+  CODE (rwx) : ORIGIN = KC_CODE_BASE, LENGTH = KC_CODE_BYTES
+}
+
+/* The system's variables a game's code touches: engine::pool, engine::score, engine::onLeave,
+   engine::keepAwake, display::fb, engine::twoDraw (TENNIS FOR TWO) */
+_ZN6engine4poolE = KC_POOL_BASE;
+_ZN6engine5scoreE = KC_SHARED_BASE + KC_SHARED_SCORE;
+_ZN6engine9keepAwakeE = KC_SHARED_BASE + KC_SHARED_KEEPAWAKE;
+_ZN6engine7onLeaveE = KC_SHARED_BASE + KC_SHARED_ONLEAVE;
+_ZN7display2fbE = KC_SHARED_BASE + KC_SHARED_FB;
+_ZN6engine7twoDrawE = KC_SHARED_BASE + KC_SHARED_TWODRAW;
+
+SECTIONS
+{
+  .kc_game :
+  {
+    kc_ld_base = .;
+    KEEP(*(.kc_game))
+    ASSERT(. - kc_ld_base > 0, "no header (wrap.cpp)");
+  } > SLOT
+  .text : ALIGN(4)
+  {
+    *(.text .text.*)
+    *(.rodata .rodata.* .srodata .srodata.*)
+    . = ALIGN(4);
+  } > SLOT
+  .init_array : ALIGN(4)
+  {
+    kc_ld_init_start = .;
+    KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*)))
+    KEEP(*(.init_array))
+    kc_ld_init_end = .;
+  } > SLOT
+  ASSERT(kc_ld_init_start == kc_ld_init_end, "a stock game has constructors (dynamic initialisation): none are run")
+  .data : ALIGN(4)
+  {
+    *(.data .data.* .sdata .sdata.*)
+  } > SLOT
+  ASSERT(SIZEOF(.data) == 0, "a stock game has starting values (a static with an initialiser outside the pool)")
+  .kcram : ALIGN(4)
+  {
+    kc_ld_ram_start = .;
+    *(.kcram .kcram.*)
+    . = ALIGN(4);
+    kc_ld_ram_end = .;
+  } > CODE AT > SLOT
+  kc_ld_ram_load = LOADADDR(.kcram);
+  kc_ld_end = LOADADDR(.kcram) + SIZEOF(.kcram);
+  kc_ld_data_load = kc_ld_end;
+  .bss (NOLOAD) : ALIGN(4)
+  {
+    *(.bss .bss.* .sbss .sbss.* COMMON)
+    . = ALIGN(4);
+  } > KEEP
+  ASSERT(ADDR(.kc_game) == KC_LINK_AT, "the game's header must open its flash")
+  /DISCARD/ :
+  {
+    *(.eh_frame .eh_frame.*)
+    *(.fini_array .fini_array.* .ctors .dtors)
+    *(.comment .note .note.*)
+  }
+}

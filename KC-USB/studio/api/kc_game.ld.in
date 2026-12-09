@@ -1,0 +1,70 @@
+/*
+ * kc_game.ld.in: how a game file is linked (studio/api/Makefile runs it through the C preprocessor
+ * for the numbers in firmware/src/kcabi.h; KC Studio carries the result). A game is linked on its
+ * own: its header first, then its code and constants, at KC_LINK_BASE; its variables in the game
+ * pool, their starting values stored after the code. Nothing of the system's: every call to the
+ * system goes through the table at KC_API_PTR. No __global_pointer$: the gp register is the
+ * system's, and the linker must never relax a game's addresses to it.
+ *
+ * Its fix-ups (kcabi.h) come from linking it again elsewhere: KC_LINK_AT moves it (the Makefile
+ * links it at KC_LINK_BASE, 4 KB above, and 56 KB below; tools/kc_game.py fixups finds the words
+ * that moved with it from the first two and checks them against the third).
+ */
+#define KC_LINKER_SCRIPT
+#include "kcabi.h"
+#ifndef KC_LINK_AT
+#define KC_LINK_AT KC_LINK_BASE
+#endif
+
+ENTRY(kc_game)
+
+MEMORY
+{
+  SLOT (rx) : ORIGIN = KC_LINK_AT, LENGTH = KC_GAME_MAX
+  POOL (rw) : ORIGIN = KC_POOL_BASE, LENGTH = KC_GAME_RAM
+}
+
+SECTIONS
+{
+  .kc_game :
+  {
+    kc_ld_base = .;
+    KEEP(*(.kc_game))
+    ASSERT(. - kc_ld_base > 0, "no GAME(), TOOL() or GAME_FOR_TWO() in the game");
+  } > SLOT
+  .text : ALIGN(4)
+  {
+    *(.text .text.*)
+    *(.rodata .rodata.* .srodata .srodata.*)
+    . = ALIGN(4);
+  } > SLOT
+  .init_array : ALIGN(4)
+  {
+    kc_ld_init_start = .;
+    KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*)))
+    KEEP(*(.init_array))
+    kc_ld_init_end = .;
+  } > SLOT
+  .data : ALIGN(4)
+  {
+    kc_ld_data_start = .;
+    *(.data .data.* .sdata .sdata.*)
+    . = ALIGN(4);
+    kc_ld_data_end = .;
+  } > POOL AT > SLOT
+  kc_ld_data_load = LOADADDR(.data);
+  .bss (NOLOAD) : ALIGN(4)
+  {
+    *(.bss .bss.* .sbss .sbss.* COMMON)
+    . = ALIGN(4);
+    kc_ld_bss_end = .;
+  } > POOL
+  kc_ld_end = LOADADDR(.data) + SIZEOF(.data);
+  ASSERT(ADDR(.kc_game) == KC_LINK_AT, "the game's header must open its flash")
+  /DISCARD/ :
+  {
+    *(.eh_frame .eh_frame.*)
+    *(.fini_array .fini_array.* .ctors .dtors)
+    *(.comment .note .note.*)
+  }
+}

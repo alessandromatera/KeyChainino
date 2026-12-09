@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KC-USB Simulator</title>
+<style>
+  :root {
+    --bg: #ece9e2; --panel: #f7f5f0; --panel-2: #efece5; --ink: #26282a; --muted: #6f6b62;
+    --line: #d8d4c9; --accent: #c8352a; --ok: #3f7d4d; --warn: #9a6a12;
+    --shadow: 0 18px 40px -18px rgba(35, 30, 20, 0.35);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111315; --panel: #191c1f; --panel-2: #1f2226; --ink: #d5d3cc; --muted: #8d8a81;
+      --line: #2c3034; --accent: #e0483c; --ok: #63b476; --warn: #d6a34a;
+      --shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.7);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111315; --panel: #191c1f; --panel-2: #1f2226; --ink: #d5d3cc; --muted: #8d8a81;
+    --line: #2c3034; --accent: #e0483c; --ok: #63b476; --warn: #d6a34a;
+    --shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.7);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  body.drop { outline: 3px dashed var(--accent); outline-offset: -8px; }
+  .mono, code, kbd { font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+  .brand { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 17px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+  .brand b { color: var(--accent); }
+  .tagline { color: var(--muted); font-size: 13.5px; }
+  .layout { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 28px; align-items: start; }
+  @media (max-width: 780px) { .layout { grid-template-columns: 1fr; } }
+  .device { display: flex; justify-content: center; }
+  canvas#board { width: 100%; max-width: 420px; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  .panel h2 { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 16px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 16px; font-weight: 600; }
+  #state[data-s="run"] { color: var(--ok); }
+  #state[data-s="bootloader"] { color: var(--accent); }
+  #state[data-s="sleep"] { color: var(--muted); }
+  label { cursor: pointer; }
+  input[type=range] { width: 160px; accent-color: var(--accent); }
+  input[type=checkbox] { accent-color: var(--accent); }
+  button, select, .file {
+    font: inherit; font-size: 14px; color: var(--ink); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer;
+  }
+  .file input { display: none; }
+  .cellmeter { height: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); overflow: hidden; margin: 8px 0 4px; }
+  .cellmeter span { display: block; height: 100%; width: 100%; background: var(--ok); }
+  .cellmeter[data-s="low"] span { background: var(--warn); }
+  .cellmeter[data-s="empty"] span { background: var(--accent); }
+  .cellnote { font-size: 13px; margin: 2px 0; }
+  .help { color: var(--muted); font-size: 13.5px; }
+  .help kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 12px; color: var(--ink); }
+  .help ul { margin: 6px 0 0; padding-left: 18px; }
+  #log { max-height: 180px; overflow: auto; font-size: 12px; color: var(--muted); white-space: pre-wrap; }
+  #log div { padding: 2px 0; border-bottom: 1px dotted var(--line); }
+  .muted { color: var(--muted); }
+  .embedbar { display: none; }
+  /* KC Studio's frame (2026-11-27, its design pass): the board alone on the page's own white stage (transparent here),
+     as tall as the frame; the page has the sound and restart buttons and sends kc-sound / kc-restart */
+  body.embed { background: transparent; }
+  body.embed .wrap { padding: 8px; }
+  body.embed header, body.embed .layout > div:last-child { display: none; }
+  body.embed .layout { grid-template-columns: 1fr; gap: 4px; }
+  /* KC Studio's frame: both sizes auto under the two caps, so the board keeps its proportions (it was width 100%
+     with the height capped: squashed to near square, the hole an oval; fixed 2026-11-26) */
+  body.embed canvas#board { width: auto; height: auto; max-width: 100%; max-height: calc(100vh - 16px); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">KC-<b>USB</b> simulator</div>
+    <div class="tagline">The firmware binary on an emulated WCH CH592X: RISC-V core, timers, GPIO, flash, sleep, all per the datasheet. The board is wired from the KiCad file.</div>
+  </header>
+  <div class="layout">
+    <div class="device"><canvas id="board" aria-label="KC-USB front: 12 by 12 LED matrix, D-pad, A and B buttons"></canvas></div>
+    <div class="embedbar"><label><input type="checkbox" id="esound" checked /> Sound</label><button id="erestart">Restart</button></div>
+    <div>
+      <div class="panel">
+        <h2>Board</h2>
+        <div class="stats">
+          <div class="stat"><div class="k">Chip</div><div class="v" id="state">off</div></div>
+          <div class="stat"><div class="k">Fsys</div><div class="v mono" id="fsys">–</div></div>
+          <div class="stat"><div class="k">VCC</div><div class="v mono" id="vcc">–</div></div>
+          <div class="stat"><div class="k">Current (estimate)</div><div class="v mono" id="current">–</div></div>
+          <div class="stat"><div class="k">Time</div><div class="v mono" id="simtime">–</div></div>
+        </div>
+        <div class="row muted mono" id="perf" style="font-size:12px">&nbsp;</div>
+      </div>
+      <div class="panel">
+        <h2>Power</h2>
+        <div class="row">
+          <label><input type="checkbox" id="cell" checked /> CR2032 inserted <kbd class="help">C</kbd></label>
+          <button id="replace" title="Take the cell out and put a new one in: the board loses power for a moment, as on the real one">Replace battery</button>
+        </div>
+        <div class="cellmeter" id="cellmeter" role="img" aria-label="Charge left in the cell"><span id="cellbar"></span></div>
+        <div class="cellnote mono" id="cellinfo">&nbsp;</div>
+        <div class="cellnote mono muted" id="celldraw">&nbsp;</div>
+        <div class="row">
+          <label class="mono" title="The cell's voltage with nothing drawn from it. Drag to try a worn cell: it follows the cell as it runs down."><input type="range" id="cellv" min="1.6" max="3.3" step="0.05" value="3.2" /> <span id="cellvv">3.20 V</span> at rest</label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="usb" /> USB plugged in <kbd class="help">U</kbd></label>
+          <button id="powercycle" title="Cut the supply and restore it: a real power-on">Power-cycle</button>
+        </div>
+      </div>
+      <div class="panel help">
+        <h2>Controls</h2>
+        <ul>
+          <li>D-pad <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd>, A <kbd>X</kbd>, B <kbd>Z</kbd>; or tap and hold the switches (several at once on touch screens).</li>
+          <li><b>Power on:</b> Left + A together, held 0.3 s (<kbd>←</kbd>+<kbd>X</kbd>). The board sleeps 15 s after the last touch (the menu's SLEEP setting; 60 s in a game), the menu dims after 5 s, and a wake with no press after it sleeps again after 5 s. The simulated chip stands still while this tab is hidden or its window covered: that time doesn't count.</li>
+          <li><b>Menu:</b> Left/Right pick a game (hold to run through them, faster after three cards, to the first or the last card), A plays, Up its record, B its name (hold B 1.5 s to switch the board off: a ring fills round the edge). The last card, the gear, opens the settings with A (sound, sleep, clear scores, the cell).</li>
+          <li><b>In a game:</b> the D-pad moves, A is the main action, B the second. Hold B + A (<kbd>Z</kbd>+<kbd>X</kbd>) about 1.2 s for the menu; let go sooner and the game is paused (any button resumes; left alone it sleeps, and Left + A wakes it back into the pause).</li>
+          <li><b>USB (<kbd>U</kbd>):</b> the board never sleeps: left alone, the menu turns into a demo of the games (any press stops it), a game left alone goes back to the menu.</li>
+          <li><b>Factory self-test:</b> hold Up alone (<kbd>↑</kbd>) as the board is powered (Power-cycle, or insert the cell with it held); then every LED is on while any button is down. A minute with no button ends it.</li>
+          <li><b>The KC-USB drive:</b> hold Down and plug in USB: the bootloader shows the arrow (this simulator has no USB, so no computer sees the drive; load a <code>.uf2</code> here instead).</li>
+          <li><b>Upload mode (rescue):</b> hold B and plug in USB: the chip hands over to WCH's ROM bootloader.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h2>Firmware</h2>
+        <div class="row"><span class="mono" id="fwname">–</span></div>
+        <div class="row">
+          <label class="file">Load .bin / .hex / .elf / .uf2<input type="file" id="file" accept=".bin,.hex,.elf,.uf2" /></label>
+          <button id="defaultfw">Built-in firmware</button>
+          <button id="erase" title="Erase the DataFlash: high scores, the last game and LANTERN's kept progress">Erase saves</button>
+        </div>
+        <div class="row help">Or drop a file anywhere on the page; a .uf2 goes in as the KC-USB drive writes it, behind this page's bootloader. Saves live in this browser.</div>
+      </div>
+      <div class="panel">
+        <h2>Options</h2>
+        <div class="row">
+          <label><input type="checkbox" id="sound" checked /> Sound</label>
+          <label title="CFG_DEBUG_EN = 1, the factory default: PB14/PB15 are TIO/TCK and the piezo is silent"><input type="checkbox" id="debug" /> Debug interface on (factory default)</label>
+        </div>
+        <div class="row">
+          <label>Speed
+            <select id="speed">
+              <option value="1" selected>1×</option>
+              <option value="0.25">¼×</option>
+              <option value="0.01">1/100×</option>
+              <option value="0.001">1/1000× (see the scan)</option>
+              <option value="0">Paused</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Chip messages</h2>
+        <div id="log" class="mono"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+__BUNDLE__
+</script>
+</body>
+</html>

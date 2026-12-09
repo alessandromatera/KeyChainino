@@ -1,0 +1,32 @@
+# The KC-USB's firmware built from nothing and its host tests, on every push and pull request that touches it.
+name: build
+
+on:
+  push:
+    paths: ['KC-USB/**', '.github/workflows/**']
+  pull_request:
+    paths: ['KC-USB/**', '.github/workflows/**']
+
+# Read only: the build needs nothing else. Never add deploy keys or tokens to this repository's Actions.
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    env:
+      XPACK: xpack-riscv-none-elf-gcc-14.2.0-3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4, pinned by its commit
+      - name: The toolchain (xPack riscv-none-elf-gcc 14.2.0-3)
+        run: |
+          curl -fsSL -o gcc.tgz "https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v14.2.0-3/$XPACK-linux-x64.tar.gz"
+          echo "f574415b63f12b09bdd3475223ab492a465d23810646c90c13a4c3b676c83503  gcc.tgz" | sha256sum -c -
+          mkdir -p "$HOME/xpack" && tar -xzf gcc.tgz -C "$HOME/xpack"
+          echo "$HOME/xpack/$XPACK/bin" >> "$GITHUB_PATH"
+      - name: make
+        run: make -C KC-USB/firmware
+      - name: make RADIO=0
+        run: make -C KC-USB/firmware RADIO=0
+      - name: The host tests
+        run: make -C KC-USB/firmware test
