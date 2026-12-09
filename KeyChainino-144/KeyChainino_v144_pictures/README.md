@@ -99,17 +99,16 @@ the layout changes again.
 ```sh
 node tools/build.mjs          # pictures.mjs -> pictures_data.*, compile, embed into the page
 node tools/preview.mjs out.png  # contact sheet of every picture and frame
-node tests/test_sim.mjs       # firmware on the AVR simulator (boot, slides, effects, sleep, EEPROM, stuck button)
-node tests/test_page.mjs      # page core vs a simulated USBasp + chip, then that chip booted on the simulator
 ```
 
 - The art lives in `tools/pictures.mjs` (ASCII, `#` = on) with each
   picture's animation as a list of steps; `pictures_data.*` is generated.
 - Compiles with `arduino-cli compile --fqbn arduino:avr:pro:cpu=8MHzatmega328`
-  (15.5 KB flash, 855 B RAM). `build.mjs` puts the hex in the workspace's
-  `build/pictures/` (next to this repo) or the temp dir.
-- The tests use the simulator in the workspace (`simulator/src/core.mjs`,
-  next to this repo, with `npm install` done there).
+  (15.5 KB flash, 855 B RAM). `build.mjs` puts the hex in `build/pictures/`
+  next to this repo, or in the temp dir.
+- `tests/` runs the firmware and the page on an AVR simulator that is not
+  published here: they are kept as a record of what was checked, and won't
+  run from this repository alone.
 - `board.h`, `display.*`, `gfx.*`, `power.*` are the shared v144 engine,
   the same files in every v144 sketch folder. `input.*`, `album.*` and
   `show.*` belong to this sketch.
