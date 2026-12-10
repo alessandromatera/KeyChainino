@@ -18,7 +18,8 @@
 HERE := $(abspath .)
 FW := $(abspath ../../firmware)
 X := $(HOME)/.local/xPacks/riscv-none-elf-gcc/xpack-riscv-none-elf-gcc-14.2.0-3
-T := $(X)/bin/riscv-none-elf-
+# the toolchain: riscv-none-elf-gcc on the PATH, else xPack's usual place, or make T=/path/to/bin/riscv-none-elf-
+T ?= $(if $(shell command -v riscv-none-elf-gcc 2>/dev/null),,$(X)/bin/)riscv-none-elf-
 CC ?= gcc
 ifeq ($(CC),cc)
 CC := gcc

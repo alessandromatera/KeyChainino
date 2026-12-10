@@ -24,7 +24,9 @@ SRC = os.path.join(HERE, "..", "src")
 
 
 RESERVED = ".reserved"
-NM = os.path.expanduser("~/.local/xPacks/riscv-none-elf-gcc/xpack-riscv-none-elf-gcc-14.2.0-3/bin/riscv-none-elf-nm")
+# the toolchain's prefix: the Makefile's TOOLCHAIN, else xPack's usual place, else riscv-none-elf- on the PATH
+_XPACK = os.path.expanduser("~/.local/xPacks/riscv-none-elf-gcc/xpack-riscv-none-elf-gcc-14.2.0-3/bin/riscv-none-elf-")
+NM = (os.environ.get("TOOLCHAIN") or (_XPACK if os.path.exists(_XPACK + "nm") else "riscv-none-elf-")) + "nm"
 
 
 def symbols():
