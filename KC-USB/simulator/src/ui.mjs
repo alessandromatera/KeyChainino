@@ -98,6 +98,20 @@ export function start({ board: boardDef, firmware, firmwareName }) {
     audio.reset();
     bornNs = sim.chip.nowNs();
     powerSeen = powerShown = null;
+    stopped = false;
+  }
+
+  /* KC Studio's Stop: the simulated board halts where it is, matrix blank, no sound; Run or Restart makes a
+     new board, so it starts fresh. Only the embed frame is sent it. */
+  let stopped = false;
+  function stopSim() {
+    stopped = true;
+    script = [];
+    for (const n of Object.keys(sim.board.buttons)) sim.press(n, false);
+    picture.fill(0);
+    for (const s of slices) s.fill(0);
+    audio.reset();
+    parent.postMessage({ type: 'kc-sim-state', stopped: true, text: 'Stopped. Run starts it again' }, PARENT);
   }
 
   let saveTimer = 0;
@@ -142,6 +156,7 @@ export function start({ board: boardDef, firmware, firmwareName }) {
     if (e.source !== parent || (PARENT !== '*' && e.origin !== PARENT)) return;
     if (e.data?.type === 'kc-sound') { $('esound').checked = !!e.data.on; $('esound').dispatchEvent(new Event('change')); return; }
     if (e.data?.type === 'kc-restart') { $('erestart').click(); return; }
+    if (e.data?.type === 'kc-stop') { stopSim(); return; }
     if (e.data?.type === 'kc-power') { powerOn(); return; }
     if (e.data?.type === 'kc-sim-hello') { if (started) parent.postMessage({ type: 'kc-sim-ready' }, PARENT); return; }
     if (e.data?.type !== 'kc-run') return;
@@ -379,7 +394,7 @@ export function start({ board: boardDef, firmware, firmwareName }) {
   function frame(now) {
     const wall = Math.min(50, now - last);
     last = now;
-    if (speed > 0) {
+    if (speed > 0 && !stopped) {
       const t = performance.now();
       /* The picture is the LEDs' average current over the last WINDOW_MS
          of simulated time, in 1 ms slices. The scan repeats every 10 ms and
@@ -407,7 +422,7 @@ export function start({ board: boardDef, firmware, firmwareName }) {
     }
     const nowNs = sim.chip.nowNs();
     audio.pump(nowNs);
-    drawBoard(nowNs - sim.board.scanFrameAt < SCAN_FRESH_NS ? sim.board.scanFrame : picture);
+    drawBoard(!stopped && nowNs - sim.board.scanFrameAt < SCAN_FRESH_NS ? sim.board.scanFrame : picture);
     if (wallMsDone > 500) {
       $('perf').textContent = `${Math.round(100 * simMsDone / wallMsDone)}% of real time, CPU ${(busyMs / Math.max(1, wall) * 100).toFixed(0)}% busy`;
       simMsDone = wallMsDone = 0;
@@ -513,7 +528,11 @@ export function start({ board: boardDef, firmware, firmwareName }) {
 
   if (embed) Object.defineProperty(window, '__kcSim', { get: () => sim });  // for the page check
   $('esound').addEventListener('change', (e) => { $('sound').checked = e.target.checked; soundOn = e.target.checked; if (soundOn) { audio.ensure(); audio.ctx?.resume?.(); } });
-  $('erestart').addEventListener('click', () => { if (lastGame) runGame(lastGame); else makeSim(b64ToBytes(firmware), firmwareName); });
+  $('erestart').addEventListener('click', () => {
+    if (lastGame) { runGame(lastGame); return; }
+    makeSim(b64ToBytes(firmware), firmwareName);
+    if (embed && parent !== window) parent.postMessage({ type: 'kc-sim-state', text: 'Run builds your game and plays it here' }, PARENT);
+  });
 
   resize();
   window.addEventListener('resize', resize);
