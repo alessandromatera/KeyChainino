@@ -1,7 +1,5 @@
 # The KC-USB game exception
 
-> **Draft, to be checked by a lawyer before this repository is published.**
-
 An additional permission under section 7 of the GNU General Public License, version 3 ("GPL").
 
 The KC-USB firmware is licensed under the GPL. A game written with the KC API runs inside that firmware, and so,
