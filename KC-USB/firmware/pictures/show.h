@@ -7,6 +7,8 @@
  *   bedtime()  the picture sinks away to the sleep tune before the board sleeps
  *   animate()  A: a built-in plays its own show and tune; a child's drawing the next generic effect (hop,
  *              jelly, sparkle, wave, flip, beat, burst, spin) and that effect's tune
+ *              A text card (marquee.h) scrolls instead, from its home frame, round and round, non-stop, until
+ *              the next press (the wave's tune as it starts; after B's speaker it goes on scrolling)
  *   speaker()  B: a speaker for SPEAKER_MS (waves: the sound on, with its chirp; an X: off, silent), then the
  *              picture again
  *

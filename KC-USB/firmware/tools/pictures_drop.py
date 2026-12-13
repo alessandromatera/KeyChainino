@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """pictures_drop.py — the Pictures firmware's .uf2 with drawings inside, for the drive (pictures/pictures.h, "The drop").
 
-  pictures_drop.py IN.uf2 OUT.uf2 [--draw FILE ...] [--choice ID,ID,...] [--volume 0|1|2] [--id HEX]
+  pictures_drop.py IN.uf2 OUT.uf2 [--draw FILE | --text WORDS ...] [--choice ID,ID,...] [--volume 0|1|2] [--id HEX]
 
 IN.uf2 is the Pictures firmware's (make PICTURES=1: build/pictures/kcusb.uf2, or build/pictures/); OUT.uf2 is
 it with the drop's two blocks after it, at PIC_DROP_ADDR. Each --draw FILE is one drawing, 12 lines of 12
-characters ('#' lit, '.' dark), the first given shown first (at most 24). --choice: the built-ins shown (their ids
+characters ('#' lit, '.' dark), the first given shown first (at most 24). Each --text WORDS is a text card among
+them, in the order given: up to 18 characters, ASCII 0x21..0x7E and spaces (and \u2665 for the heart), scrolling
+round and round on the board (pictures/marquee.h). --choice: the built-ins shown (their ids
 in pictures/art/uids.json); left out, the board keeps its own. --volume: 0 off, 1 low (the default), 2 high. --id:
 the drop's id (not 0); left out, a random one, so every file is taken once by the board it goes on. The drawing
 board makes the same file in the browser (step 10b.3). One-shot: writes, exits.
@@ -26,6 +28,8 @@ PIC_DROP_MAGIC = 0x4450434B  # "KCPD"
 PIC_FORMAT = 1
 PIC_DRAWS_MAX = 24
 PIC_DROP_CHOICE = 0x01
+PIC_TEXT_MAX = 18
+PIC_DROP_TEXTS = 476  # PicDrop texts: bit i = draws[i] is a text card
 
 
 def fnv1a(b):
@@ -48,14 +52,24 @@ def read_drawing(path):
     return bytes(b)
 
 
+def read_text(words):
+    codes = [0x7F if c == "\u2665" else ord(c) for c in words]
+    if not codes or len(codes) > PIC_TEXT_MAX or codes[0] <= 0x20 or any(c < 0x20 or c > 0x7F for c in codes):
+        sys.exit(f"--text {words!r}: 1 to {PIC_TEXT_MAX} characters of the font, the first not a space")
+    return bytes(codes) + bytes(PIC_TEXT_MAX - len(codes)), True
+
+
 def drop(draws, choice, volume, ident):
+    """draws: [(18 bytes, is a text card)], the first shown first"""
     b = bytearray(512)
     struct.pack_into("<IBBBBI", b, 0, PIC_DROP_MAGIC, PIC_FORMAT, len(draws), volume,
                      PIC_DROP_CHOICE if choice is not None else 0, ident)
     if choice is not None:
         b[12:44] = choice
-    for i, d in enumerate(draws):
+    for i, (d, card) in enumerate(draws):
         b[44 + 18 * i:62 + 18 * i] = d
+        if card:
+            b[PIC_DROP_TEXTS + (i >> 3)] |= 1 << (i & 7)
     struct.pack_into("<I", b, 508, fnv1a(b[:508]))
     return bytes(b)
 
@@ -64,15 +78,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inp")
     ap.add_argument("out")
-    ap.add_argument("--draw", action="append", default=[])
+    ap.add_argument("--draw", dest="items", action="append", default=[], type=lambda p: ("draw", p))
+    ap.add_argument("--text", dest="items", action="append", type=lambda t: ("text", t))
     ap.add_argument("--choice")
     ap.add_argument("--volume", type=int, default=1, choices=[0, 1, 2])
     ap.add_argument("--id")
     a = ap.parse_args()
 
-    if len(a.draw) > PIC_DRAWS_MAX:
-        sys.exit(f"at most {PIC_DRAWS_MAX} drawings")
-    draws = [read_drawing(p) for p in a.draw]
+    if len(a.items) > PIC_DRAWS_MAX:
+        sys.exit(f"at most {PIC_DRAWS_MAX} drawings and text cards")
+    draws = [(read_drawing(v), False) if k == "draw" else read_text(v) for k, v in a.items]
     choice = None
     if a.choice is not None:
         uids = json.load(open(UIDS))

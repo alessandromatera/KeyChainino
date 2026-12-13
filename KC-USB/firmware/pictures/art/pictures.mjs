@@ -1,7 +1,7 @@
 /*
  * pictures.mjs — the built-in picture library: the single source for the KC-USB Pictures firmware
  * (../gen.mjs -> ../pictures_data.cpp) and the drawing board's sticker gallery. Copied on 2026-12-06 from the
- * KeyChainino 144's Pictures sketch (boards/V144/firmware/KeyChainino_v144_pictures/tools/pictures.mjs), whose
+ * KeyChainino 144's Pictures sketch (KeyChainino-144/KeyChainino_v144_pictures/tools/pictures.mjs), whose
  * art it keeps as it was: both boards have the same 12 x 12 matrix. The tunes are in tunes.mjs.
  *
  * Every picture is 12x12: '#' = LED on, '.' = off. Row 0 is the top row,

@@ -103,7 +103,7 @@ LDSCRIPT := $(if $(filter 1,$(BOOT)),$(BUILD)/ch592-app$(if $(filter 1,$(KC_API)
 # with the USB link (below).
 ifeq ($(PICTURES),1)
 EXTRA_INC := -Ipictures
-EXTRA_OBJS := $(BUILD)/pictures.o $(BUILD)/album.o $(BUILD)/show.o $(BUILD)/pictures_data.o
+EXTRA_OBJS := $(BUILD)/pictures.o $(BUILD)/album.o $(BUILD)/show.o $(BUILD)/marquee.o $(BUILD)/pictures_data.o
 endif
 
 # The USB core and its serial port (src/usbdev.cpp, src/usbcdc.cpp), and on it the USB link to KC Studio
@@ -153,7 +153,7 @@ $(BUILD)/%.o: src/%.cpp $(HDRS) | $(BUILD)
 $(BUILD)/start.o: src/start.S | $(BUILD)
 	$(CC) $(ARCH) -c $< -o $@
 
-$(BUILD)/pictures.o $(BUILD)/album.o $(BUILD)/show.o $(BUILD)/pictures_data.o: $(BUILD)/%.o: pictures/%.cpp pictures/pictures_data.h $(HDRS) | $(BUILD)
+$(BUILD)/pictures.o $(BUILD)/album.o $(BUILD)/show.o $(BUILD)/marquee.o $(BUILD)/pictures_data.o: $(BUILD)/%.o: pictures/%.cpp pictures/pictures_data.h $(HDRS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 # The Pictures firmware's data, from its art (committed, so a build needs Node only after the art changed)

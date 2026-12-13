@@ -14,6 +14,7 @@ namespace album {
 
 static PicSettings set;               // ITEM 11, or the defaults
 static uint8_t perItem[PIC_DRAW_ITEMS];  // drawings in each of items 12..15
+static uint8_t cardsIn[PIC_DRAW_ITEMS];  // each item's text cards: bit k = its record k (pictures.h)
 static uint8_t nDraws;
 static uint8_t chosen[NUM_BUILTIN];   // the PICS shown, in the library's order
 static uint8_t nChosen;
@@ -35,8 +36,10 @@ void begin() {
   uint8_t buf[ITEM_MAX];
   for (uint8_t i = 0; i < PIC_DRAW_ITEMS; i++) {
     uint8_t len = save::loadItem((uint8_t)(ITEM_PIC_DRAWS + i), buf, sizeof(buf));
-    perItem[i] = len % PIC_DRAW_BYTES ? 0 : (uint8_t)(len / PIC_DRAW_BYTES);  // the link lets no other length in
+    uint8_t extra = len % PIC_DRAW_BYTES;  // 0: drawings only, 1: the cards' mask after them; the link lets no other in
+    perItem[i] = extra > 1 ? 0 : (uint8_t)(len / PIC_DRAW_BYTES);
     if (perItem[i] > PIC_DRAWS_PER_ITEM) perItem[i] = PIC_DRAWS_PER_ITEM;
+    cardsIn[i] = extra == 1 && perItem[i] ? (uint8_t)(buf[len - 1] & ((1u << perItem[i]) - 1)) : 0;
     nDraws = (uint8_t)(nDraws + perItem[i]);
   }
 
@@ -74,10 +77,33 @@ void unpack(const uint8_t* b, uint16_t rows[12]) {
   }
 }
 
+/* where the place shown's drawing is: its item (0..3) and its record in it */
+static void locate(uint8_t& item, uint8_t& k) {
+  k = cur;
+  item = 0;
+  while (k >= perItem[item]) k = (uint8_t)(k - perItem[item++]);  // cur < nDraws: it stops inside
+}
+
+uint8_t text(char out[PIC_TEXT_MAX]) {
+  if (!isDrawing()) return 0;
+  uint8_t item, k;
+  locate(item, k);
+  if (!(cardsIn[item] & (1u << k))) return 0;
+  uint8_t buf[ITEM_MAX];
+  save::loadItem((uint8_t)(ITEM_PIC_DRAWS + item), buf, sizeof(buf));
+  const uint8_t* r = buf + k * PIC_DRAW_BYTES;
+  uint8_t n = 0;
+  while (n < PIC_TEXT_MAX && r[n]) {
+    out[n] = (char)r[n];
+    n++;
+  }
+  return n;
+}
+
 void load(uint16_t rows[12]) {
   if (isDrawing()) {
-    uint8_t k = cur, item = 0;
-    while (k >= perItem[item]) k = (uint8_t)(k - perItem[item++]);  // cur < nDraws: it stops inside
+    uint8_t item, k;
+    locate(item, k);
     uint8_t buf[ITEM_MAX];
     save::loadItem((uint8_t)(ITEM_PIC_DRAWS + item), buf, sizeof(buf));
     unpack(buf + k * PIC_DRAW_BYTES, rows);

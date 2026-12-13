@@ -1,6 +1,6 @@
 /*
  * pictures/show.cpp — everything that moves on the matrix (show.h): the KeyChainino 144 Pictures' show.cpp
- * (boards/V144/firmware/KeyChainino_v144_pictures), with the KC-USB's dimmest light for the 144's dim, slides
+ * (KeyChainino-144/KeyChainino_v144_pictures), with the KC-USB's dimmest light for the 144's dim, slides
  * from above and below too (the D-pad's Up and Down), and a tune with every show (art/tunes.mjs).
  */
 #include "show.h"
@@ -11,6 +11,7 @@
 #include "display.h"
 #include "gfx.h"
 #include "input.h"
+#include "marquee.h"
 #include "pictures_data.h"
 #include "sound.h"
 
@@ -19,7 +20,8 @@ namespace show {
 #define N (MATRIX_W * MATRIX_H)
 #define FX_FRAME_MS 20
 
-static uint16_t pic[12];  // the current entry's still picture
+static uint16_t pic[12];  // the current entry's still picture (a text card's: its home frame)
+static bool card;         // the current entry is a text card (marquee.h)
 static uint8_t snap[N];   // the outgoing screen while it slides away
 static uint8_t trail[N];  // the previous frame, for the motion smear
 
@@ -102,6 +104,10 @@ static uint8_t fxOn = NO_FX;  // generic effect running (may be inside steps)
 static uint32_t fxT0, fxLast;
 static uint8_t fxNext;        // next effect for a child's drawing
 
+static bool textOn;           // a text card is scrolling (it never ends by itself)
+static uint8_t tPos;          // its offset, 0 = home (marquee.h)
+static uint32_t tUntil;       // when it moves on
+
 static bool speakerOn;     // B's speaker on screen, until speakerUntil
 static uint32_t speakerUntil;
 #define SPEAKER_MS 700
@@ -109,7 +115,29 @@ static uint32_t speakerUntil;
 static void stop() {
   stepsOn = false;
   fxOn = NO_FX;
+  textOn = false;
   speakerOn = false;
+}
+
+/* The book's place shown into pic: a text card is laid out for the marquee, and pic is its home frame. */
+static void loadPic() {
+  char s[PIC_TEXT_MAX];
+  uint8_t n = album::text(s);
+  card = n != 0;
+  if (card) {
+    marquee::set(s, n);
+    marquee::frame(0, pic);
+  } else {
+    album::load(pic);
+  }
+}
+
+/* A text card from home, round and round, non-stop, until a press. */
+static void startCard() {
+  tPos = 0;
+  still();
+  textOn = true;
+  tUntil = millis() + MARQUEE_STEP_MS;
 }
 
 /* ------------------------------------------------------------------ *
@@ -328,6 +356,11 @@ static bool fxFrame(uint8_t id, uint16_t t) {
 
 void animate() {
   stop();
+  if (card) {  // a text card: its words scroll, to the wave's tune
+    tune(pgm_read_word(&FX_TUNE[FX_WAVE]));
+    startCard();
+    return;
+  }
   if (album::isDrawing()) {
     tune(pgm_read_word(&FX_TUNE[fxNext]));
     fxBegin(fxNext);
@@ -367,7 +400,20 @@ void tick() {
   if (speakerOn) {
     if ((int32_t)(now - speakerUntil) < 0) return;
     speakerOn = false;
-    still();
+    if (card) startCard();  // a text card goes on scrolling (silently)
+    else still();
+    return;
+  }
+
+  if (textOn) {
+    if ((int32_t)(now - tUntil) < 0) return;
+    uint16_t rows[12];
+    if (++tPos >= marquee::period()) tPos = 0;
+    marquee::frame(tPos, rows);
+    gfx::clear();
+    blit(rows, 0, 0, BR_MAX, false);
+    display::flush();
+    tUntil += MARQUEE_STEP_MS;
     return;
   }
 
@@ -405,7 +451,7 @@ void slide(int8_t dir, bool vertical) {
   stop();
   sound::stopMusic();
   memcpy(snap, display::fb, N);  // whatever is on screen, mid-animation or not
-  album::load(pic);
+  loadPic();
   uint32_t t = millis();
   for (uint8_t k = 0; k < sizeof(SLIDE_PATH); k++) {
     int8_t off = (int8_t)((int8_t)pgm_read_byte(&SLIDE_PATH[k]) * dir);
@@ -429,7 +475,7 @@ void slide(int8_t dir, bool vertical) {
 void wake() {
   stop();
   sound::stop();
-  album::load(pic);
+  loadPic();
   gfx::clear();
   uint32_t t = millis();
   for (uint8_t k = 0; k < sizeof(RISE_PATH); k++) {

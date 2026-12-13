@@ -22,10 +22,11 @@ uint8_t drawings();   // how many drawings
 uint8_t index();      // the place shown
 void step(int8_t d);  // move by d, round the ends
 
-bool isDrawing();   // the place shown is a drawing
+bool isDrawing();   // the place shown is a drawing (or a text card: text() says)
+uint8_t text(char out[PIC_TEXT_MAX]);  // the place shown's text card: its characters and their count (0: not a card)
 uint8_t builtin();  // the built-in shown, an index into PICS (when !isDrawing())
 
-void load(uint16_t rows[12]);  // the place shown's still picture
+void load(uint16_t rows[12]);  // the place shown's still picture (not for a text card)
 
 uint8_t volume();             // the volume now (sound.h VOL_*): the settings', or B's since
 void setVolume(uint8_t v);    // B's: written into the settings at once, with the place shown

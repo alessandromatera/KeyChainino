@@ -14,6 +14,8 @@
  *     settings at once, as the games keep their sound setting. Any press cuts a show short at once.
  *   - The book: the child's drawings first, the newest first, then the built-ins chosen for this board (all 68
  *     are in flash; a fresh board shows smile, heart, star, dog, car: art/pictures.mjs ON_DEVICE_AT_START).
+ *   - Text cards (messages typed on the drawing board, among the drawings): the words scroll across the board,
+ *     round and round, non-stop, while the card is shown (marquee.h); A starts them again from the start.
  *   - On the cell: 30 s without a press, the picture sinks away to a falling tune and the board sleeps; Left + A
  *     held 0.3 s wakes it (as the games), and the picture it showed rises back. A cell going in starts the chip
  *     asleep, waiting for that. On USB it never sleeps.
@@ -35,10 +37,15 @@
  *   ITEM 12..15  the drawings, in the book's order (the newest first), 0..PIC_DRAWS_PER_ITEM of
  *            PIC_DRAW_BYTES = 18 each: the 144 pixels row by row from the top left, pixel i = y * 12 + x in bit
  *            (i & 7) of byte i / 8. Items 12, 13, 14, 15 read one after another: PIC_DRAWS_MAX = 24 drawings.
+ *            Text cards: an item holding one has a byte more after its records, the cards' mask: bit k set =
+ *            its record k is a card, whose 18 bytes are its characters (0x20..0x7F, 0x7F a heart; the first not
+ *            a space, then up to PIC_TEXT_MAX), 0 after them. So an item is n * 18 bytes (drawings only, as
+ *            before the cards) or n * 18 + 1 (the mask not 0, no bit past the n records).
  *
  * The drop (for a browser with no Web Serial: the drawing board downloads a .uf2 of Pictures with the
  * drawings inside, for the drive): 512 bytes at PIC_DROP_ADDR (the library's start: Pictures has no library),
- * PicDrop below, its sum FNV-1a 32 over the bytes before it. At start, a whole drop whose id isn't the one in
+ * PicDrop below, its sum FNV-1a 32 over the bytes before it. (texts came with the text cards, out of what was pad,
+ * 0 in every earlier drop: no cards.) At start, a whole drop whose id isn't the one in
  * the settings becomes the drawings, the choice (when its flags say so) and the volume, the first picture
  * selected, and its id goes into the settings: it is taken once, and the page's later sends over the link
  * stand. tools/pictures_drop.py writes one into a .uf2.
@@ -56,6 +63,7 @@
 #define PIC_DRAWS_PER_ITEM 6
 #define PIC_DRAWS_MAX (PIC_DRAW_ITEMS * PIC_DRAWS_PER_ITEM)
 #define PIC_SETTINGS_BYTES 40
+#define PIC_TEXT_MAX PIC_DRAW_BYTES  // a text card's characters: one record's bytes
 #define PIC_IDLE_MS 30000u  // on the cell: no press this long, and the board sleeps
 
 struct PicSettings {
@@ -80,7 +88,8 @@ struct PicDrop {
   uint32_t id;      // not 0: the page makes a new one for every download
   uint8_t choice[32];
   uint8_t draws[PIC_DRAWS_MAX * PIC_DRAW_BYTES];  // the book's order, the newest first
-  uint8_t pad[32];
+  uint8_t texts[4];  // bit i (byte i / 8, bit i & 7) = draws' record i is a text card (ITEM 12..15's mask)
+  uint8_t pad[28];
   uint32_t sum;     // FNV-1a 32 over everything before it
 };
 static_assert(sizeof(PicDrop) == 512, "two of the drive's pages");
