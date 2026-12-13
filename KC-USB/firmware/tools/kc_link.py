@@ -28,7 +28,8 @@
 
 The port is found by itself (/dev/cu.usbmodem* on macOS, /dev/ttyACM* on Linux); --port PATH picks one.
 The page (KC Studio (https://studio.keychainino.com/)) holding the port makes it busy: Disconnect there first. Nothing is left running.
-Library use: Link, find_port(), read_backup(), write_backup(), erased_chunk(), image_of() (link_board_test.py).
+Library use: Link, find_port(), read_backup(), write_backup(), erased_chunk(), image_of() (link_board_test.py),
+update_board().
 """
 import base64
 import errno
@@ -526,61 +527,7 @@ def main():
     if args[0] == "--remove":
         return remove(port, args[1])
     if args[0] == "--update":
-        img = image_of(args[1])
-        L = Link(port)
-        info = L.info()
-        if int(info.get("proto", "1")) < 2:
-            raise SystemExit("kc_link: this board's firmware (proto %s) has no UPDATE: drop the .uf2 on its drive "
-                             "once (DRIVE, or Down + USB)" % info.get("proto"))
-        # family=: the board's UF2 family (firmware from 2026-12-05; an older one has the board judge, "err family")
-        if "family" in info and int(info["family"], 16) != img.family:
-            raise SystemExit("kc_link: %s is for the %s, the board is the %s" % (
-                img.name, kc_boards.name(img.family), kc_boards.name(int(info["family"], 16))))
-        print("board %s image %s -> %s (%d KB, sum %08X)" % (info["uid"], info["image"],
-                                                             img.name, img.length // 1024, img.sum))
-        last = [0]
-
-        def bar(at, n):
-            if at - last[0] >= n // 20 or at == n:
-                last[0] = at
-                sys.stdout.write("\r  sent %3d %%" % (100 * at // n))
-                sys.stdout.flush()
-        whole = int(info.get("proto", "1")) >= 3 and len(img.all) > img.length
-        if whole:
-            print("proto 3: the whole image in one stream (%d KB: the system and its game files)" % (len(img.all) // 1024))
-        r, secs = L.update(img, bar, whole=whole)
-        print()
-        L.close()
-        print("answer %r after %.2f s" % (r, secs))
-        if r != "ok":
-            print("(after an error past the first 512 bytes the board opens its drive: drop the .uf2 there)")
-        gone, back = wait_port(False, 3, port), wait_port(True, PORT_BACK_S, port)
-        if back is None:
-            raise SystemExit("kc_link: the board's port didn't come back (the drive? %s)" %
-                             ("mounted" if mac_drive.mounted() else mac_drive.why_not_mounted()))
-        time.sleep(0.3)
-        L = Link(port)
-        now = L.info()
-        L.ask("BYE")
-        L.close()
-        ok = r == "ok" and now["image"] == "%08X" % img.sum
-        print("back after %.1f s: image %s %s" % ((gone or 0) + back, now["image"],
-                                                   "= the new one" if ok else "(the new one is %08X)" % img.sum))
-        gs = games_of(args[1]) if args[1].endswith(".uf2") else []
-        if ok and whole:  # the game files went with the system: only check the library
-            L = Link(port)
-            lib = L.library() or []
-            L.ask("BYE")
-            L.close()
-            have = {x[4] for x in lib}
-            missing = [g.name for g in gs if g.name not in have]
-            print("%d game files in LIB%s" % (len(lib), "" if not missing else "; missing: %s" % ", ".join(missing)))
-            return 0 if not missing else 1
-        if ok and len(gs) == 1:  # the file carries a game file: the update wrote the system only
-            return install(port, gs[0])
-        if ok and gs:  # the stock .uf2: its game files
-            return install_many(port, gs)
-        return 0 if ok else 1
+        return update_board(port, args[1])
     L = Link(port)
     had = len(mac_drive.mounted())  # another board's drive may be mounted already
     for c in args:
@@ -597,6 +544,66 @@ def main():
             return 0 if t is not None else 1
     L.close()
     return 0
+
+
+def update_board(port, path):
+    """--update: the firmware file at path onto the board over the link, its INFO checked after, then its game files
+    in LIB. Returns 0 when the board runs it, 1 if not."""
+    img = image_of(path)
+    L = Link(port)
+    info = L.info()
+    if int(info.get("proto", "1")) < 2:
+        raise SystemExit("kc_link: this board's firmware (proto %s) has no UPDATE: drop the .uf2 on its drive "
+                         "once (DRIVE, or Down + USB)" % info.get("proto"))
+    # family=: the board's UF2 family (firmware from 2026-12-05; an older one has the board judge, "err family")
+    if "family" in info and int(info["family"], 16) != img.family:
+        raise SystemExit("kc_link: %s is for the %s, the board is the %s" % (
+            img.name, kc_boards.name(img.family), kc_boards.name(int(info["family"], 16))))
+    print("board %s image %s -> %s (%d KB, sum %08X)" % (info["uid"], info["image"],
+                                                         img.name, img.length // 1024, img.sum))
+    last = [0]
+
+    def bar(at, n):
+        if at - last[0] >= n // 20 or at == n:
+            last[0] = at
+            sys.stdout.write("\r  sent %3d %%" % (100 * at // n))
+            sys.stdout.flush()
+    whole = int(info.get("proto", "1")) >= 3 and len(img.all) > img.length
+    if whole:
+        print("proto 3: the whole image in one stream (%d KB: the system and its game files)" % (len(img.all) // 1024))
+    r, secs = L.update(img, bar, whole=whole)
+    print()
+    L.close()
+    print("answer %r after %.2f s" % (r, secs))
+    if r != "ok":
+        print("(after an error past the first 512 bytes the board opens its drive: drop the .uf2 there)")
+    gone, back = wait_port(False, 3, port), wait_port(True, PORT_BACK_S, port)
+    if back is None:
+        raise SystemExit("kc_link: the board's port didn't come back (the drive? %s)" %
+                         ("mounted" if mac_drive.mounted() else mac_drive.why_not_mounted()))
+    time.sleep(0.3)
+    L = Link(port)
+    now = L.info()
+    L.ask("BYE")
+    L.close()
+    ok = r == "ok" and now["image"] == "%08X" % img.sum
+    print("back after %.1f s: image %s %s" % ((gone or 0) + back, now["image"],
+                                               "= the new one" if ok else "(the new one is %08X)" % img.sum))
+    gs = games_of(path) if path.endswith(".uf2") else []
+    if ok and whole:  # the game files went with the system: only check the library
+        L = Link(port)
+        lib = L.library() or []
+        L.ask("BYE")
+        L.close()
+        have = {x[4] for x in lib}
+        missing = [g.name for g in gs if g.name not in have]
+        print("%d game files in LIB%s" % (len(lib), "" if not missing else "; missing: %s" % ", ".join(missing)))
+        return 0 if not missing else 1
+    if ok and len(gs) == 1:  # the file carries a game file: the update wrote the system only
+        return install(port, gs[0])
+    if ok and gs:  # the stock .uf2: its game files
+        return install_many(port, gs)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
