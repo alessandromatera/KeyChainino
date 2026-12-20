@@ -30,6 +30,8 @@ change the value. To clear every record, hold A for two seconds on SCORES. B goe
 FLAP, INVADERS, STEROIDS, PINBALL, ARENA, ECHO, WHACK, LEAP, RALLY, LANTERN and PALACE. The D-pad moves; **A** is the main
 action and **B** the second. Hold **B + A** to leave: no game ever needs both at once.
 
+[How to play every game](https://keychainino.com/docs/kc-usb/how-to-play/)
+
 **Records:** every game keeps your best score on the board. It says RECORD! when you beat it.
 
 ## The battery
