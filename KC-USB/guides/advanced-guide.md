@@ -657,7 +657,8 @@ your own computer the one who opens the port is you. What keeps others out is th
 
 - **A web page** reaches the board only through Web Serial, and only after you pick the board in the browser's own
   list, for that site. KC Studio lets go of the board when you press Disconnect or leave the page, so it asks again on
-  your next visit and no page keeps your board between visits.
+  your next visit and no page keeps your board between visits. Until then it takes back the same board (by its chip's
+  ID) when you plug it in again.
 - **A program on the computer** can open the port like any serial port. A board is as safe as the computer it is
   plugged into.
 
@@ -679,6 +680,12 @@ falling pile on the matrix.
 4. One line: `ok` (written, checked, committed), or `err header`, `err flash`, `err sum`, `err timeout` (no byte for 3 s,
    5 s before the first). Then the board restarts: into the new firmware after `ok`; into the old one after `err header` or
    a stop before the first 512 bytes; otherwise into the drive, because there is no commit.
+
+**Your own games.** The stream is written over whatever lies in its way, and a game can lie there: where a stock game was
+taken out, or where the stock games of an older firmware ended. So KC Studio lists the library first (`LIB`, and `GAMES`, whose
+flag 0x10 marks a game that isn't a stock one), ends the stream before the first of yours, and installs the remaining stock
+games one at a time around it (9.6). A stock game with no room, or with the name of one of yours, stays out, and the page says so. The
+drive, the rescue and `kc_link.py` don't look: they write the whole image.
 
 If anything cuts it half way (the cable, a closed tab), the board opens the drive: drag the `.uf2` onto it. **The bootloader
 and the saves are never touched by an update**, so records, pictures and the clock's settings stay.
@@ -754,7 +761,8 @@ tries it at the library's first and last place.
 
 Over the link (7.3): find free space on a 4 KB boundary (`LIB`), `LIB ERASE` it, `LIB WRITE` the file with its fix-ups
 applied, **the first 64 bytes (with the magic) last**, so a cut install leaves no game; then `RESTART`. A new version of a
-game (the same name) goes in after `LIB REMOVE <old> KEEP`, so it keeps its record and save. A game's space can't be written
+game (the same name) goes in after `LIB REMOVE <old> KEEP`, so it keeps its record and save; look for its room first, counting
+the old one's, or a version that doesn't fit costs the one that was there. A game's space can't be written
 over (`err used`). Installing takes under a second; KC Studio does it all with **Upload to the board** or **Choose a file**,
 `kc_link.py --game FILE.kcg` and `--remove NAME` from a terminal.
 
@@ -1082,7 +1090,8 @@ python3 firmware/tools/kc_game.py uf2 firmware/build/kcusb.uf2 a.kcg b.kcg out.u
 ### 13.6 KC Studio inside
 
 One page with three tabs, **Code**, **Board** and **Firmware**. Its compiler is **clang and lld built as WebAssembly**, run
-in a worker: the code never leaves the computer. The first build downloads it (about 23 MB, once); a build takes a fraction
+in a worker: the code never leaves the computer. The first build downloads it (about 23 MB, once) and checks its SHA-256
+before using it; a build takes a fraction
 of a second, links the game three times and finds its fix-ups exactly as the Makefile does (the same bytes). The simulated
 board is the simulator's page in a frame. The Board and Firmware tabs talk to the board over Web Serial (the link) and
 WebUSB (the rescue).

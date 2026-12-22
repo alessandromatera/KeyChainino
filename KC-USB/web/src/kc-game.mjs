@@ -31,7 +31,7 @@ export function gameHeader(bytes) {
 }
 
 /* A game file's bytes as it lies at its header's base: { name, kind ('GAME' | 'TOOL' | 'GAME_FOR_TWO'),
-   base, bytes (its header's end - base, padded to 4), fixups (offsets, or null for a file made before
+   stock (one of the firmware's own games, kcabi.h's format 2), base, bytes (its header's end - base, padded to 4), fixups (offsets, or null for a file made before
    them: it can lie only at base) }, or null when there is no game header. Throws GameError for a header
    the board would refuse, or fix-ups that don't fit. */
 export function readGame(bytes) {
@@ -59,7 +59,7 @@ export function readGame(bytes) {
       fixups.push(o);
     }
   }
-  return { name, kind: KC_KINDS[h.kind] ?? '?', api: h.api, base: h.base, bytes: game, fixups };
+  return { name, kind: KC_KINDS[h.kind] ?? '?', stock: h.format === 2, api: h.api, base: h.base, bytes: game, fixups };
 }
 
 /* game (readGame()'s) moved to address at: a copy of its bytes. */
@@ -88,9 +88,45 @@ export function freePlace(games, length, base = KC_LIB_BASE, end = KC_LIB_END, a
   return at + length <= end ? at : -1;
 }
 
-/* The game's id, as the board keeps its record and save (its name's FNV-1a). */
-export function gameId(name) {
-  let h = 2166136261;
-  for (const c of name) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  return h;
+/* Where games (readGame()'s) go in the library lib (kc-link.mjs library()), worked out before anything is touched:
+     { puts: [{ game, at, replaced }], out: [the addresses of the games that go first], left: [{ game, by }] }.
+   A game takes the place of the one with its name, wherever that lies. One with fix-ups goes in the first free place;
+   one without only where it was made for: what lies there goes, unless stays(it). left: the games that can't go in, by:
+   the name of the one in their place, or null for no room; what the board has under their names stays. With no room
+   for all, as few as can be are left, one that isn't on the board now before one that is. */
+export function planGames(lib, games, stays = () => true) {
+  const space = (g) => [g.at, g.at + Math.ceil(g.length / lib.align) * lib.align];
+  const onBoard = (game) => lib.games.some((g) => g.name === game.name);
+  const attempt = (todo) => {
+    const there = lib.games.filter((g) => !todo.some((t) => t.name === g.name)), puts = [], cant = [];
+    const put = (game, at) => puts.push({ game, at, replaced: onBoard(game) });
+    for (const game of todo.filter((g) => !g.fixups)) {
+      const [from, to] = space({ at: game.base, length: game.bytes.length });
+      const lies = there.filter((g) => space(g)[0] < to && from < space(g)[1]), by = lies.find(stays);
+      if (by || from < lib.base || from + game.bytes.length > lib.end) cant.push({ game, by: by?.name ?? null });
+      else {
+        put(game, from);
+        lies.forEach((g) => there.splice(there.indexOf(g), 1));
+      }
+    }
+    for (const game of todo.filter((g) => g.fixups)) {
+      const at = freePlace([...there, ...puts.map((p) => ({ at: p.at, length: p.game.bytes.length }))], game.bytes.length, lib.base, lib.end, lib.align);
+      if (at < 0) cant.push({ game, by: null }); else put(game, at);
+    }
+    return { puts, cant, out: lib.games.filter((g) => !there.includes(g)).map((g) => g.at) };
+  };
+  const left = [];
+  for (let todo = games; ;) {
+    const { puts, cant, out } = attempt(todo);
+    if (!cant.length) return { puts, out, left };
+    const without = (g) => todo.filter((x) => x !== g);
+    let go = cant.filter((c) => !c.game.fixups);  // it has one place only
+    if (!go.length) {
+      const bySize = (on) => todo.filter((g) => g.fixups && onBoard(g) === on).sort((a, b) => a.bytes.length - b.bytes.length);
+      const fresh = bySize(false), known = bySize(true);
+      go = [{ game: [...fresh, ...known].find((g) => !attempt(without(g)).cant.length) ?? fresh.at(-1) ?? known.at(-1), by: null }];
+    }
+    left.push(...go);
+    todo = todo.filter((g) => !go.some((c) => c.game === g));
+  }
 }

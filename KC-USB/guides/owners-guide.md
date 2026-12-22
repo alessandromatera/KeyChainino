@@ -52,12 +52,13 @@ nothing to charge: the USB plug powers the board, and charges nothing. With the 
 1. Plug the board in with a USB data cable. (Some cables only charge: try another if nothing shows up.)
 2. In KC Studio open the **Board** tab and click **Connect the board** (top right). Pick **KC-USB** in the list.
    KC Studio lets go of the board when you leave the page, so it asks again on your next visit.
+   While the page is open, unplug the board and plug it in again: it reconnects by itself.
 3. The **Board** tab shows what is on the board:
    - **Games on the board** lists every game with a **Remove** button. Removing a game deletes its record.
      **Add a game file…** puts on a game someone sent you (a `.kcg` file).
    - **Back up and restore** saves everything the board keeps (records, your DRAW pictures, your BADGE text) in a file, and puts it back.
    - **Clock:** the board gets this computer's time each time you connect.
-   - **BADGE** and **DRAW pictures** are written here and shown on the board.
+   - **BADGE** and **DRAW pictures** are written here and shown on the board. Draw with the mouse, a finger, or the arrow keys and Space.
 4. The **Firmware** tab keeps the board up to date:
    - **Update to the stock firmware** gives you the latest system and all the games the board came with. Your games, records and
      pictures stay. It takes a few seconds; the board shows a pile of falling dots, then restarts. Keep the cable in until it has.
@@ -65,7 +66,8 @@ nothing to charge: the USB plug powers the board, and charges nothing. With the 
 
 **With another browser, or no link:** the **Firmware** tab, section **Without the link**, gives you one file to download. Hold **Down**,
 plug the USB cable in, and a drive called **KC-USB** appears; drag the file onto it. The board fills with falling dots, shows a
-tick and restarts. This works in any browser on any computer, with nothing to install.
+tick and restarts. This works in any browser on any computer, with nothing to install. The file puts every stock game back in its
+place: a game of your own that lies there (because you had removed a stock one) is written over. The update over the link keeps it.
 
 ## Games and firmware from other people
 

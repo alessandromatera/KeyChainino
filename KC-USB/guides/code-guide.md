@@ -19,16 +19,18 @@ one. There is nothing to install and nothing is sent anywhere: your code is comp
 That is the whole cycle: edit, **Run**, look. **Build** compiles without running. A mistake is shown on its line, in the
 editor, with the compiler's own message.
 
-Your projects are kept in this browser. **File ▸ Export as .cpp** saves one as a file, **File ▸ Import a .cpp file…**
-brings one back. Opening an
-example makes a copy of it as a new project: change it freely.
+Your projects are kept in this browser, and go if you clear its data. **File ▸ Export all your games** saves them all in
+one file, **File ▸ Export as .cpp** only the open one, and **File ▸ Import a file…** brings either back, here or on another
+computer, without writing over what is there. A project deleted by mistake comes back with **Undo**, until you close the
+page. Opening an example makes a copy of it as a new project: change it freely.
 
 ### On the real board
 
 1. Plug the KC-USB in with a USB data cable.
 2. In KC Studio click **Connect the board** (top right) and choose **KC-USB** in the list. This needs Chrome or Edge on a
    computer; Firefox and Safari can write, build and simulate, but cannot talk to the board. KC Studio lets go of the
-   board when you leave the page, so it asks again on your next visit.
+   board when you leave the page, so it asks again on your next visit. While the page is open, a board
+   unplugged and plugged in again reconnects by itself.
 3. Click **Upload to the board**. The game is written in under a second, the board restarts and KC Studio takes it
    back. On the board, the game is a card in the menu, after the games it came with and before TOOLS (a `TOOL`, below,
    goes inside the TOOLS card).
