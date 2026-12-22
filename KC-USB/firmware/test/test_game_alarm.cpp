@@ -1,7 +1,7 @@
 /*
  * test_game_alarm.cpp — ALARM: the time (HH over MM) with the chosen field
  * blinking, the on / off bar, changing hour and minute (wrapping, repeating,
- * faster held), A on / off, the refusal without a clock, B's "IN 7H 23M",
+ * faster held), the days, A on / off, the refusal without a clock, B's "IN 7H 23M",
  * cancelling a snooze with Down, saving on leave, and the exit gesture that
  * must change nothing.
  */
@@ -151,6 +151,48 @@ KC_TEST(alarm_b_says_when) {
   wall::clear();  // lost with the cell: on, but no clock
   press(BTN_B);
   CHECK(strcmp(alarmcard::testMsg(), "SET THE CLOCK") == 0, "'%s'", alarmcard::testMsg());
+}
+
+KC_TEST(alarm_monday_to_friday) {
+  open(tcAt(2026, 11, 13, 6, 40, 0));  // a Friday
+  press(BTN_A);                         // on, 00:00
+  press(BTN_RIGHT);
+  press(BTN_RIGHT);
+  CHECK(alarmcard::testField() == 2 && strcmp(alarmcard::testMsg(), "EVERY DAY") == 0, "Right twice: the days, '%s'",
+        alarmcard::testMsg());
+  press(BTN_RIGHT);
+  CHECK(alarmcard::testField() == 2, "the last field");
+  CHECK(timers::alarmNext() == tcAt(2026, 11, 14, 0, 0), "every day: Saturday 00:00");
+  press(BTN_UP);
+  CHECK(strcmp(alarmcard::testMsg(), "MON TO FRI") == 0 && (timers::settings().flags & TS_WEEKDAYS), "Up: weekdays");
+  CHECK(timers::alarmNext() == tcAt(2026, 11, 16, 0, 0), "next: Monday 00:00");
+  CHECK(timers::settings().alarmHour == 0 && timers::settings().alarmMin == 0, "the time is as it was");
+  press(BTN_B);
+  CHECK(strncmp(alarmcard::testMsg(), "IN 65H ", 7) == 0, "'%s'", alarmcard::testMsg());
+  run(al(), 6000);
+  int full = 0, dark = 0;
+  for (int i = 0; i < 48; i++) {
+    run(al(), FRAME_MS);
+    TcPic p = tcNow();
+    int n = p.count(BR_HIGH, 11, 11);
+    CHECK((n == 8 && p.at(7, 11) == BR_HIGH) || n == 0, "a bar of 8 (%d)", n);
+    CHECK(tcTopSame(p, tcNums(0, 0, BR_HIGH, BR_HIGH)), "the time steady");
+    full += n == 8;
+    dark += n == 0;
+  }
+  CHECK(full > 15 && dark > 15, "the bar blinks while it is chosen (%d, %d)", full, dark);
+  press(BTN_LEFT);
+  CHECK(alarmcard::testField() == 1, "Left: the minute");
+  press(BTN_A);  // off
+  run(al(), 4000);
+  TcPic p = tcNow();
+  CHECK(p.count(BR_LOW, 11, 11) == 4 && p.at(6, 11) == BR_LOW && p.at(8, 11) == 0, "off: four dots");
+  engine::onLeave();
+  timers::begin();
+  CHECK(timers::settings().flags & TS_WEEKDAYS, "kept in flash");
+  press(BTN_RIGHT);
+  press(BTN_DOWN);
+  CHECK(!(timers::settings().flags & TS_WEEKDAYS), "Down: every day again");
 }
 
 KC_TEST(alarm_down_cancels_a_snooze) {

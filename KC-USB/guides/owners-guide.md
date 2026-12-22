@@ -17,6 +17,8 @@ and has 8 tools. You can put more games on it, including ones you write.
 - **The sound:** tap **B** in the menu to mute or unmute. In a game, hold **B + A** a moment, let go, and use **Up** and **Down**.
 - **Leave a game:** hold **B + A** together for a second: a ring closes in on the middle and you are back in the menu. Let go
   sooner and the game is only paused; any button carries on.
+- **Put it down in the middle of a game:** after a minute it pauses and switches off. **Left + A** brings the game back, still
+  paused.
 
 On USB the board never sleeps, and left alone the menu turns into a little show of the games.
 
@@ -24,7 +26,7 @@ On USB the board never sleeps, and left alone the menu turns into a little show 
 
 After the games comes **TOOLS** (press A: **CLOCK, TIMER, ALARM, MUSIC, DRAW, BADGE, DICE, LIFE**; B goes back), and last a
 **gear**: A opens the settings. Left / Right move between them: **SOUND**, **SLEEP**, **SCORES** and **VERSION**. Up / Down
-change the value. To clear every record, hold A for two seconds on SCORES. B goes back.
+change the value. To clear every record (and the level reached in LEAP), hold A for two seconds on SCORES. B goes back.
 
 **The games:** BRICKS, TENNIS, TENNIS FOR TWO (two boards, held next to each other), SNAKE, MUNCHER, FROG, BLOCKS, TOWER,
 FLAP, INVADERS, STEROIDS, PINBALL, ARENA, ECHO, WHACK, LEAP, RALLY, LANTERN and PALACE. The D-pad moves; **A** is the main
@@ -54,7 +56,7 @@ nothing to charge: the USB plug powers the board, and charges nothing. With the 
    - **Games on the board** lists every game with a **Remove** button. Removing a game deletes its record.
      **Add a game file…** puts on a game someone sent you (a `.kcg` file).
    - **Back up and restore** saves everything the board keeps (records, your DRAW pictures, your BADGE text) in a file, and puts it back.
-   - **Clock:** *Set from this computer* sets the time for CLOCK, TIMER and ALARM.
+   - **Clock:** the board gets this computer's time each time you connect.
    - **BADGE** and **DRAW pictures** are written here and shown on the board.
 4. The **Firmware** tab keeps the board up to date:
    - **Update to the stock firmware** gives you the latest system and all the games the board came with. Your games, records and

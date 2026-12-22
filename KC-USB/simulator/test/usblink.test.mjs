@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Simulator } from '../src/sim.mjs';
+import { VERSION_BCD, VERSION_RE } from './version.mjs';
 import { BOARD, FW_BUILD } from '../tools/fw.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -65,7 +66,7 @@ test('plugged into a computer: the board enumerates as KC-USB, its UID the seria
   assert.equal(h.strings[3], '53494d4b43555342', 'the chip\'s UID in hex');
   assert.equal(h.device[4], 0x02, 'a communications device');
   assert.equal(h.device[7], 8, 'endpoint 0 takes 8-byte packets (RAM: firmware/src/usbcdc.cpp)');
-  assert.equal((h.device[12] | h.device[13] << 8), 0x0100, 'release 1.00: the firmware\'s version');
+  assert.equal((h.device[12] | h.device[13] << 8), VERSION_BCD, 'the release: the firmware\'s version');
   assert.ok(h.portOpen);
   assert.equal(h.repeats, 0, 'no packet with the wrong toggle');
   const t = h.log.find(([, m]) => /configured/.test(m))[0] - h.log.find(([, m]) => /attached/.test(m))[0];
@@ -75,7 +76,7 @@ test('plugged into a computer: the board enumerates as KC-USB, its UID the seria
 test('INFO brings up the connected picture; BYE gives the menu back', () => {
   const sim = plugged();
   const r = ask(sim, 'INFO');
-  assert.match(r, new RegExp(`^ok fw=kcusb proto=3 ver=1\\.0 family=EA6C72DB uid=53494d4b43555342 image=[0-9A-F]{8} boot=C493D19A saves=28672 items=16 item_max=116 clock=0 api=1\\n$`));
+  assert.match(r, new RegExp(`^ok fw=kcusb proto=3 ver=${VERSION_RE} family=EA6C72DB uid=53494d4b43555342 image=[0-9A-F]{8} boot=C493D19A saves=28672 items=16 item_max=116 clock=0 api=1\\n$`));
   sim.run(300);
   assert.ok(connectedPicture(sim.framebuffer()), 'the screen on its stand');
   assert.equal(ask(sim, 'BYE'), 'ok\n');

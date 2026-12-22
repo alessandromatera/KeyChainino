@@ -419,6 +419,36 @@ KC_TEST(kcapi_stock_copies_left_behind_go) {
   none();
 }
 
+/* The menu says an own game's record too (engine::recordOf), and LEAP's kept level goes with LEAP. */
+KC_TEST(kcapi_records_in_the_menu_and_leaps_mark) {
+  boot();
+  none();
+  static KcStockGame leap;
+  leap = {};
+  leap.head = game("LEAP");
+  leap.head.format = 2;
+  leap.ext.slot = 20;
+  leap.ext.item = SAVE_MARK + MARK_LEAP;
+  slot[0] = game("BALL");
+  kc::hostLib[0] = {0x50000, &leap.head, 0x800};
+  kc::hostLib[1] = {0x51000, &slot[0], 0x100};
+  kc::hostGames = 2;
+  kc::select(1);
+  CHECK(kc::submitScore(77) && save::submitScore(20, 500), "a record each");
+  engine::storeMark(MARK_LEAP, 2);
+  uint8_t n = engine::numGames();
+  CHECK(engine::recordOf((uint8_t)(n - 1)) == 77 && engine::recordOf((uint8_t)(n - 2)) == 500, "BALL %u, LEAP %u",
+        engine::recordOf((uint8_t)(n - 1)), engine::recordOf((uint8_t)(n - 2)));
+  for (uint8_t i = 0; i < n; i++) CHECK(engine::saveSlot(i) != MARK_LEAP, "game %u has LEAP's mark for its slot", i);
+  CHECK(kc::remove(0x50000, true) && engine::loadMark(MARK_LEAP) == 2, "taken out, its things kept");
+  kc::hostLib[1] = kc::hostLib[0];
+  kc::hostLib[0] = {0x50000, &leap.head, 0x800};
+  kc::hostGames = 2;
+  kc::changed();
+  CHECK(kc::remove(0x50000, false) && engine::loadMark(MARK_LEAP) == 0 && save::hiScore(20) == 0, "taken out for good");
+  none();
+}
+
 /* The gear cannot take a game out (only the page does, over the link): with game files in the
    library the settings are the same four items, the third Right from SOUND is VERSION, and nothing held removes a game. */
 KC_TEST(kcapi_the_gear_cannot_remove_a_game) {

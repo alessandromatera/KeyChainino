@@ -6,6 +6,7 @@
 
 #include "input.h"
 #include "tests.h"
+#include "version.h"
 #include "text.h"
 
 /* ------------------------------------------------------------------ *
@@ -832,9 +833,12 @@ KC_TEST(engine_keep_awake) {
   CHECK(t >= 1300000 && awakeFrames == 255, "left at %u ms, before the press", t);
 
   /* The next round doesn't inherit it: it sleeps after the idle time
-     (30 s), and the wake at 70 s finds the menu. */
+     (60 s), the wake at 70 s finds the pause, and B + A leaves. */
   boot();
-  host::buttonScript = [](uint32_t ms) -> uint8_t { return ms > 70000 && ms < 70500 ? BTN_LEFT | BTN_A : 0; };
+  host::buttonScript = [](uint32_t ms) -> uint8_t {
+    if (ms > 70000 && ms < 70500) return BTN_LEFT | BTN_A;
+    return ms > 73000 && ms < 74500 ? BTN_B | BTN_A : 0;
+  };
   engine::keepAwake = true;  // left over from somewhere: the round must clear it
   engine::runRound(SLEEPY_GAME, 40);
   CHECK(host::sleeps >= 1 && host::nowMs() < 80000, "a plain round must sleep (%u sleeps, %u ms)", host::sleeps,
@@ -1203,7 +1207,7 @@ KC_TEST(menu_settings) {
 KC_TEST(menu_version_card) {
   /* Left to the gear, A into the settings, then three Rights: the fourth
      card, VERSION (the BATTERY card was taken out 2026-11-15). It shows
-     "1.0" (src/version.h) in the 3x5 digits, rows 3-7, until its text
+     the version (src/version.h) in the 3x5 digits, rows 3-7, until its text
      starts; Up/Down change nothing, B goes back. */
   boot();
   script({{100, 160, BTN_LEFT}, {250, 310, BTN_A}, {700, 760, BTN_RIGHT},
@@ -1214,10 +1218,19 @@ KC_TEST(menu_version_card) {
   menuUntil(1950);  // on the card since about 1.47 s; the text waits 0.7 s
   Box b = box(BR_MAX);
   CHECK(b.y0 == 3 && b.y1 == 7, "the digits fill rows 3-7 (%d-%d)", b.y0, b.y1);
-  CHECK(b.x0 == 2 && b.x1 == 10, "and columns 2-10 (%d-%d)", b.x0, b.x1);
-  CHECK(gfx::get(6, 7) == BR_MAX && gfx::get(6, 6) == 0, "the point at (6,7)");
-  CHECK(gfx::get(9, 5) == 0 && gfx::get(8, 5) == BR_MAX && gfx::get(10, 5) == BR_MAX, "a 0 on the right");
-  CHECK(box(1).n == b.n, "nothing else lit (%d vs %d)", box(1).n, b.n);
+  CHECK(b.x0 >= 2 && b.x1 <= 10, "within columns 2-10 (%d-%d)", b.x0, b.x1);
+  uint8_t card[MATRIX_W * MATRIX_H], want[MATRIX_W * MATRIX_H];
+  auto take = [](uint8_t* p) {
+    for (int i = 0; i < MATRIX_W * MATRIX_H; i++) p[i] = gfx::get((int8_t)(i % MATRIX_W), (int8_t)(i / MATRIX_W));
+  };
+  take(card);
+  gfx::clear();
+  gfx::digit(2, 3, KC_VERSION_MAJOR, BR_MAX);
+  gfx::px(6, 7, BR_MAX);
+  gfx::digit(8, 3, KC_VERSION_MINOR, BR_MAX);
+  take(want);
+  CHECK(!memcmp(card, want, sizeof card), "the major, the point at (6,7), the minor, and nothing else lit");
+  for (int i = 0; i < MATRIX_W * MATRIX_H; i++) gfx::px((int8_t)(i % MATRIX_W), (int8_t)(i / MATRIX_W), card[i]);
   menuUntil(3200);
   CHECK(text::active(), "the card's text scrolls");
   script({{3300, 3360, BTN_B}});
@@ -1293,10 +1306,13 @@ KC_TEST(engine_round) {
   engine::runRound(probe, 3);
   CHECK(save::hiScore(3) == 500, "the round's score is the record: %u", save::hiScore(3));
 
-  /* Left alone, a round sleeps. */
+  /* Left alone, a round pauses and sleeps; woken, B + A leaves it. */
   boot();
   probeResult = GAME_ON;
-  host::buttonScript = [](uint32_t ms) -> uint8_t { return ms > 70000 && ms < 70500 ? BTN_LEFT | BTN_A : 0; };
+  host::buttonScript = [](uint32_t ms) -> uint8_t {
+    if (ms > 70000 && ms < 70500) return BTN_LEFT | BTN_A;
+    return ms > 73000 && ms < 74500 ? BTN_B | BTN_A : 0;
+  };
   engine::runRound(probe, 0);
   CHECK(host::sleeps >= 1, "an untouched round must sleep");
 }

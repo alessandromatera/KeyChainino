@@ -62,6 +62,11 @@ void storeVersus(uint16_t tag, uint8_t mine, uint8_t theirs) { save::setVersus(t
 void clearState(uint16_t tag) { save::clearState(tag); }
 uint8_t loadItem(uint8_t id, void* buf, uint8_t max) { return save::loadItem(id, buf, max); }
 void storeItem(uint8_t id, const void* buf, uint8_t len) { save::storeItem(id, buf, len); }
+uint16_t loadMark(uint8_t slot) { return save::hiScore(slot); }
+void storeMark(uint8_t slot, uint16_t v) {
+  if (v) save::submitScore(slot, v);
+  else save::clearScore(slot);
+}
 
 #define VOLUME_SHOW_MS 1000  // the pause's speaker picture stays this long
 
@@ -304,16 +309,7 @@ void runGame(uint8_t idx) {
   usblink::setPlaying(false);
 }
 
-static void roundLoop(const GameDef& g, uint8_t idx);
-
-/* The round; then the sound setting, which the pause's Up / Down may have changed, goes to the saves
-   (every way out of the loop comes back here). */
 void runRound(const GameDef& g, uint8_t idx) {
-  roundLoop(g, idx);
-  keepVolume();
-}
-
-static void roundLoop(const GameDef& g, uint8_t idx) {
   score = 0;
   randomSeed(micros() ^ ((uint32_t)idx << 24));  // human timing = decent entropy
   input::flush();
@@ -339,7 +335,9 @@ static void roundLoop(const GameDef& g, uint8_t idx) {
      ring fills to the exit. Let go before it's full and the round is PAUSED:
      the picture stays, dimmed, the music stands still, and a press
      resumes. A pause never ends the round by itself: left alone it
-     sleeps (on a cell) and wakes back into the pause. */
+     sleeps (on a cell) and wakes back into the pause. A game left alone
+     on a cell pauses by itself, so it does the same; a tool sleeps and
+     wakes to the menu. */
   bool paused = false;
   bool pending = false;  // a press while paused, waiting out the chord window
   bool chord = false;    // and B + A were both down in it
@@ -397,13 +395,14 @@ static void roundLoop(const GameDef& g, uint8_t idx) {
       }
       /* Up / Down in the pause: the sound one step louder / quieter (the steps OFF, EFFECTS, LOW, HIGH, no
          wrap), the speaker shown for a second, a click so it is heard. They don't resume, and don't start
-         the chord window. Written to the saves when the round ends (never here: a flash write blanks the screen). */
+         the chord window. */
       if (!pending) {
         bool up = input::pressed(BTN_UP), down = input::pressed(BTN_DOWN);
         if (up != down) {  // (both at once: nothing)
           int8_t step = (int8_t)sound::stepOf(sound::volume()) + (up ? 1 : -1);
           step = (int8_t)constrain(step, 0, VOL_STEPS - 1);
           sound::setVolume(sound::volumeOfStep((uint8_t)step));
+          keepVolume();
           sound::cue(sound::CUE_CLICK);
           gfx::clear();
           icons::drawSound((uint8_t)step);
@@ -447,7 +446,6 @@ static void roundLoop(const GameDef& g, uint8_t idx) {
          straight back to the pause. */
       if (!hw::vbus()) {
         if (onLeave) onLeave();  // the progress is safe if the cell comes out meanwhile
-        keepVolume();  // the pause's sound setting, before the cell may come out
         sound::keepMusic();
         display::setFade(256);
         brand::sleep();  // goodbye, sleep, and hello after the wake
@@ -458,6 +456,14 @@ static void roundLoop(const GameDef& g, uint8_t idx) {
       continue;
     }
     if (quietMs >= idleMs && !keepAwake) {
+      if (!hw::vbus() && !(g.flags & GF_TOOL)) {  // a game on a cell: paused, and the lines above put it to sleep
+        memcpy(frozen, display::fb, sizeof(frozen));
+        paused = isFrozen = true;
+        sound::pauseMusic(true);
+        display::setFade(256);
+        drawPaused(frozen);
+        continue;
+      }
       if (onLeave) onLeave();
       sound::stop();
       display::setFade(256);
@@ -467,7 +473,7 @@ static void roundLoop(const GameDef& g, uint8_t idx) {
       } else {
         brand::sleep();  // goodbye, sleep, and hello after the Left + A wake...
       }
-      return;  // ...round abandoned: back to the menu
+      return;  // ...and the menu
     }
 
     if (!paused && now - last >= FRAME_MS) {

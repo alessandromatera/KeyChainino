@@ -125,6 +125,7 @@ static inline int ab(int v) { return v < 0 ? -v : v; }
 struct Pool {
   uint8_t nseg, race, nRiv, phase, nextCp, bumpCd, rumbleCd, squealCd, countBeep;
   uint8_t lapShow;
+  uint8_t place;  // at the finish line: what blinks while the car rolls on and the rivals pass it
   uint16_t lapRows, cpEvery, phaseMs, hudMs, countMs, goMs;
   int16_t top, speed, carC, carVx, addMs;
   int32_t timeMs, bonus;
@@ -349,7 +350,7 @@ static void draw() {
   } else if (P.phase == P_FINISH || P.phase == P_DNQ) {
     if ((P.phaseMs / 200) & 1) {
       gfx::fillRect(4, 2, 5, 7, BR_OFF);
-      gfx::digit(5, 3, rankNow(), BR_MAX);
+      gfx::digit(5, 3, P.place, BR_MAX);
     }
   }
 }
@@ -485,7 +486,7 @@ uint8_t frame() {
     if (P.nextCp <= CP_PER_RACE && (P.pos >> 12) >= (uint32_t)P.nextCp * P.cpEvery) {
       uint8_t k = P.nextCp++;
       if (k == CP_PER_RACE) {
-        uint8_t rk = rankNow();
+        uint8_t rk = P.place = rankNow();
         P.bonus += pgm_read_word(&POS_BONUS[rk > 7 ? 6 : rk - 1]) + P.timeMs / 100;
         setScore();
         /* A race must be placed in: on the podium in races 1 and 2, first in the last (until

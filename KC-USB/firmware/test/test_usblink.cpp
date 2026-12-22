@@ -14,6 +14,7 @@
 #include "kcboot.h"
 #include "save.h"
 #include "tests.h"
+#include "version.h"
 #include "timers.h"
 #include "usb_host.h"
 #include "usblink.h"
@@ -185,7 +186,7 @@ KC_TEST(usblink_info_brings_up_the_connected_picture) {
   std::vector<std::string> l = lines();
   CHECK(l.size() == 2, "two replies: %zu", l.size());
   if (l.size() == 2) {
-    CHECK(l[0] == std::string("ok fw=kcusb proto=3 ver=1.0 family=") + famHex(KC_FAMILY) + " uid=1206ca506c5448ab image=1A2B3C4D boot=0B0072E0 "
+    CHECK(l[0] == std::string("ok fw=kcusb proto=3 ver=" KC_VERSION " family=") + famHex(KC_FAMILY) + " uid=1206ca506c5448ab image=1A2B3C4D boot=0B0072E0 "
 #if KC_API
                   "saves=28672 items=16 item_max=116 clock=0"
                   " api=1"  // the system with the KC API says so, and its saves carry the library's logs (save.h)

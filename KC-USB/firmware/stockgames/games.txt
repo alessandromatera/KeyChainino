@@ -3,7 +3,8 @@
 #   slot: its record's slot in the stock saves (src/games/registry.cpp: fixed for the game, never reused)
 #   kind: GAME, TOOL (a GF_TOOL one: the TOOLS card) or TWO (TENNIS FOR TWO: the radio, RADIO=1 builds only)
 #   keep: its plain statics' offset in the keep area (kcabi.h, KC_KEEP_*), - for a game that has none
-#   stateTag / item: what goes when the game is taken out (save.h: a saved state's tag; an item, progress), - for none
+#   stateTag / item: what goes when the game is taken out (save.h: a saved state's tag; an item, progress,
+#     or 128 + a mark's slot: LEAP's 36), - for none
 BRICKS       game_bricks.cpp     GAME_BRICKS         0     GAME   -     -         -
 SNAKE        game_snake.cpp      GAME_SNAKE          1     GAME   -     -         -
 BLOCKS       game_blocks.cpp     GAME_BLOCKS         2     GAME   -     -         -
@@ -18,7 +19,7 @@ PINBALL      game_pinball.cpp    GAME_PINBALL        17    GAME   -     -       
 ARENA        game_arena.cpp      GAME_ARENA          23    GAME   -     -         -
 ECHO         game_echo.cpp       GAME_ECHO           9     GAME   -     -         -
 WHACK        game_whack.cpp      GAME_WHACK          12    GAME   -     -         -
-LEAP         game_leap.cpp       GAME_LEAP           20    GAME   -     -         -
+LEAP         game_leap.cpp       GAME_LEAP           20    GAME   -     -         164
 RALLY        game_rally.cpp      GAME_RALLY          21    GAME   292   -         -
 LANTERN      game_lantern.cpp    GAME_LANTERN        27    GAME   -     0x4C41    -
 PALACE       game_palace.cpp     GAME_PALACE         35    GAME   288   -         10

@@ -29,7 +29,7 @@ namespace bricks {
 #define BAR_Y (MATRIX_H - 1)
 #define BAR_MS 40        // held, a pixel this often...
 #define BAR_FIRST_MS 120  // ...after the press's own pixel and this long (engine::slide)
-#define BALL_MIN_MS 55
+#define BALL_MIN_MS 60
 
 /* The walls: hits each brick takes ('0' = none), row by row. */
 static const char WALLS[N_WALLS][WALL_H][MATRIX_W + 1] PROGMEM = {
@@ -38,7 +38,9 @@ static const char WALLS[N_WALLS][WALL_H][MATRIX_W + 1] PROGMEM = {
     {"322222222223", "111011110111", "211111111112", "111011110111", "010101010101"},
     {"333333333333", "202020202020", "323232323232", "202020202020", "011111111110"},
 };
-static const uint8_t BALL_BASE_MS[N_WALLS] PROGMEM = {110, 100, 92, 84};
+/* ms a pixel at each wall's start, 2 less every 4 hits down to BALL_MIN_MS. The frames are 20 ms: frame() carries what
+   is left over to the next step, or 112, 98 and 84 would start as 120, 100 and 100. */
+static const uint8_t BALL_BASE_MS[N_WALLS] PROGMEM = {128, 112, 98, 84};
 
 enum : uint8_t { P_PLAY, P_LOST, P_CLEAR };
 
@@ -323,7 +325,7 @@ uint8_t frame() {
   } else {
     P.ballAcc += FRAME_MS;
     if (P.ballAcc >= P.ballMs) {
-      P.ballAcc = 0;
+      P.ballAcc -= P.ballMs;
       moveBall();
       if (P.phase == P_PLAY && P.bricksLeft == 0) { draw(); return GAME_WIN; }
     }

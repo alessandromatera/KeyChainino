@@ -10,6 +10,7 @@
  * its slot.
  */
 #include "engine.h"
+#include "save.h"
 #include "gfx.h"
 #include "kcapi.h"
 
@@ -113,10 +114,10 @@ static const GameDef* const TOOLS[] PROGMEM = {
 /* The library (KC_API=1 builds, kcapi.h): its game files are more entries, after the stock games, in
    the order they lie in the flash (so its GAMEs are the last main cards before TOOLS, its TOOLs the
    last in the TOOLS carousel). Their record slots here are only the menu's memory of the last game
-   played (save::lastGame): the k-th's is 47 - k, the 12th and later share 36; their records and
+   played (save::lastGame): the k-th's is 47 - k, the 11th and later share 37 (36 is LEAP's mark, save.h); their records and
    saves are kept with their ids. */
 #define KC_SLOT_RECORD 47  // never a stock game's (save.h: SAVE_SCORE_SLOTS)
-#define KC_SLOT_RECORDS 12
+#define KC_SLOT_RECORDS 11
 #if KC_API
 static uint8_t kcCount() { return kc::count(); }
 static uint8_t kcTools() { return kc::tools(); }
@@ -181,6 +182,14 @@ void selectGame(uint8_t idx) {
   if (k >= 0) kc::select((uint8_t)k);
 }
 #endif
+
+uint16_t recordOf(uint8_t idx) {
+#if KC_API
+  int16_t k = kcOf(idx);
+  if (k >= 0) return kc::record((uint8_t)k);  // a game file keeps its own (kcapi.h)
+#endif
+  return save::hiScore(saveSlot(idx));
+}
 
 uint8_t saveSlot(uint8_t idx) {
   int16_t k = kcOf(idx);

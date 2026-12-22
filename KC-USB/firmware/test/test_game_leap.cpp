@@ -57,7 +57,7 @@ int testStartY();
 
 using namespace leap;
 
-enum { M_PLAY, M_DYING, M_CLEAR };
+enum { M_PLAY, M_DYING, M_CLEAR, M_TITLE };
 enum { E_WALK = 1, E_HOP, E_SPIKY };
 #define FR 20  // one frame
 
@@ -640,6 +640,71 @@ KC_TEST(leap_clearing_levels_scores_and_wins) {
   thumb = 0;
   CHECK(r == GAME_WIN, "clearing level 3 wins (%d)", r);
   CHECK(engine::score >= 500, "and the score counts (%d)", engine::score);
+}
+
+static void again(const GameDef& g) {  // the next round, the saves read again as after a cell change
+  save::begin(engine::numGames());
+  engine::score = 0;
+  thumb = 0;
+  engine::claimPool(g);
+  g.reset();
+}
+static void clearLevel(const GameDef& g, int level) {
+  testLoad(level);
+  testClearEnemies();
+  stand(g, testWidth(level) - 8, 8);
+  thumb = BTN_RIGHT;
+  for (int i = 0; i < 100 && testMode() != M_CLEAR; i++) run(g, FR);
+  thumb = 0;
+}
+
+KC_TEST(leap_keeps_the_level_reached) {
+  const GameDef& g = begin();
+  again(g);
+  CHECK(testMode() == M_PLAY && testLevel() == 0, "nothing kept: level 1, at once");
+  clearLevel(g, 0);
+  CHECK(testMode() == M_CLEAR, "level 1's flag");
+  again(g);  // left during the level's end already
+  CHECK(testMode() == M_TITLE && testLevel() == 1, "level 2 is kept: the title (mode %d, level %d)", testMode(), testLevel() + 1);
+  run(g, 500);
+  CHECK(testMode() == M_TITLE && gfx::get(0, 11) == BR_LOW && gfx::get(2, 11) == BR_LOW && gfx::get(4, 11) == BR_OFF,
+        "it waits, a dot a level");
+  int32_t x = testX();
+  tap(g, BTN_A);
+  CHECK(testMode() == M_PLAY && testLevel() == 1 && testLives() == 3 && engine::score == 0, "A: level 2, three lives");
+  CHECK(testX() == x && testTimeLeft() > 89 * 50, "from its start, all its time (%d)", testTimeLeft());
+
+  /* a loss keeps it; a lower level cleared never lowers it */
+  clearLevel(g, 1);
+  again(g);
+  CHECK(testLevel() == 2, "level 3 reached (%d)", testLevel() + 1);
+  clearLevel(g, 0);
+  again(g);
+  CHECK(testLevel() == 2, "still level 3 (%d)", testLevel() + 1);
+
+  /* B held on the title: from level 1, for good; let go early: still there */
+  thumb = BTN_B;
+  run(g, 1500);
+  thumb = 0;
+  run(g, 100);
+  CHECK(testMode() == M_TITLE && testLevel() == 2, "B 1.5 s: nothing yet");
+  thumb = BTN_B;
+  run(g, 2100);
+  thumb = 0;
+  CHECK(testMode() == M_PLAY && testLevel() == 0, "B 2 s: level 1");
+  again(g);
+  CHECK(testMode() == M_PLAY && testLevel() == 0, "and it stays so");
+
+  /* the last flag, and clearing the scores, forget it */
+  clearLevel(g, 1);
+  again(g);
+  clearLevel(g, 2);
+  again(g);
+  CHECK(testMode() == M_PLAY && testLevel() == 0, "all three done: level 1 again");
+  clearLevel(g, 0);
+  save::clearScores();
+  again(g);
+  CHECK(testLevel() == 0, "scores cleared: level 1");
 }
 
 KC_TEST(leap_lighting_follows_the_levels) {

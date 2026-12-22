@@ -1,6 +1,6 @@
 /*
  * test_game_frog.cpp — FROG: one hop per D-pad press, the edges, A and B
- * doing nothing, rows scoring, losing the lives, and filling the four bays
+ * doing nothing, rows scoring, losing the lives, and going on past the four bays
  * to win.
  */
 #include "tests.h"
@@ -115,18 +115,88 @@ static uint8_t fBot(const GameDef& g, uint32_t ms) {
   return GAME_ON;
 }
 
-KC_TEST(frog_filling_the_four_bays_wins) {
-  const GameDef& g = gameNamed("FROG");
+/* Plays a round to its end (or `ms`) and checks the score at each bay: twenty more, whatever it took to get there.
+   Until firmware 1.1 a lost life made the rows new again, and a round with lives lost beat a perfect one. */
+static uint8_t fPlay(const GameDef& g, uint32_t seed, int& bays, uint32_t ms = 400000) {
+  start(g, seed);
+  bays = 0;
+  bool home = false;
   uint8_t r = GAME_ON;
-  uint32_t seed = 1;
-  for (; seed <= 12; seed++) {
-    start(g, seed);
-    r = GAME_ON;
-    for (int i = 0; i < 200 && r == GAME_ON; i++) r = fBot(g, 1000);
-    if (r == GAME_WIN) break;
+  for (uint32_t t = 0; t < ms && r == GAME_ON; t += 100) {
+    r = fBot(g, 100);
+    bool now = fFrog().n == 1 && fFrog().y0 == 0;
+    if (now && !home) {
+      bays++;
+      CHECK((int)engine::score == 20 * bays, "seed %u: bay %d at %u points", seed, bays, engine::score);
+    }
+    home = now;
   }
-  CHECK(r == GAME_WIN, "a careful player fills all four bays (result %u, score %u)", r, engine::score);
-  CHECK(engine::score >= 40, "each bay is worth 10 (score %u)", engine::score);
+  return r;
+}
+
+KC_TEST(frog_goes_on_past_four_bays) {
+  const GameDef& g = gameNamed("FROG");
+  int most = 0, past = 0;
+  for (uint32_t seed = 1; seed <= 40; seed++) {
+    int bays;
+    uint8_t r = fPlay(g, seed, bays);
+    CHECK(r == GAME_LOSE, "seed %u: a round ends when the lives do (result %u, %d bays)", seed, r, bays);
+    if (bays > most) most = bays;
+    past += bays > 4;
+  }
+  CHECK(past >= 5, "past the first four bays in %d rounds of 40 (the most: %d)", past, most);
+}
+
+/* Lane 7 (400 ms a cell) timed at the start of the first and of the second crossing: the bays are open again,
+   and it is quicker. */
+KC_TEST(frog_the_bays_open_again_and_the_lanes_are_quicker) {
+  const GameDef& g = gameNamed("FROG");
+  auto open = [] {
+    int n = 0;
+    for (int x : {1, 4, 7, 10}) n += gfx::get((int8_t)x, 0) == BR_OFF;
+    return n;
+  };
+  auto period = [&] {  // frames for ten steps of row 7, the frog at the start row meanwhile
+    auto row = [] { int m = 0; for (int x = 0; x < 12; x++) m |= (gfx::get((int8_t)x, 7) == BR_HIGH) << x; return m; };
+    int was = row(), steps = 0, f = 0, from = 0;
+    while (steps < 11 && f < 800) {
+      run(g, 19);
+      f++;
+      if (row() != was) { was = row(); if (++steps == 1) from = f; }
+    }
+    return f - from;
+  };
+  start(g, 1);
+  int p1 = period(), p2 = 0;
+  for (uint32_t seed = 1; seed <= 40 && !p2; seed++) {
+    start(g, seed);
+    int fours = 0;
+    for (int i = 0; i < 4000 && !fours; i++) {
+      if (fBot(g, 100) != GAME_ON) break;
+      fours = open() == 0;
+    }
+    if (!fours) continue;
+    CHECK(engine::score == 80, "four bays: 80 (%u)", engine::score);
+    int dark = 0;
+    for (int i = 0; i < 90 && fFrog().y0 != 11; i++) { run(g, 19); dark += open() == 3; }  // (the frog sits in one)
+    CHECK(dark > 10, "the four blink before they open (%d frames dark)", dark);
+    CHECK(fFrog().y0 == 11 && open() == 4, "a new frog, the four bays open (%d)", open());
+    p2 = period();
+  }
+  CHECK(p1 == 200, "row 7: ten steps of 400 ms (%d frames)", p1);
+  CHECK(p2 >= 175 && p2 <= 180, "the second time 12 %% shorter, a frame at most over (%d frames)", p2);
+}
+
+KC_TEST(frog_dying_never_pays) {
+  const GameDef& g = gameNamed("FROG");
+  /* squashed on the first row, up again: no second point */
+  fSafeStart(g);
+  tap(g, BTN_UP, 40, 40);
+  CHECK(engine::score == 1, "the first row: 1 (%u)", engine::score);
+  for (int i = 0; i < 600 && fFrog().y0 != 11; i++) run(g, 20);
+  CHECK(fFrog().y0 == 11, "a car got it: back at the start");
+  tap(g, BTN_UP, 40, 40);
+  CHECK(engine::score == 1, "the same row after a lost life: still 1 (%u)", engine::score);
 }
 
 /* The picture reads as two dark strips between dim banks: the river's logs (one a lane, 5 to 7

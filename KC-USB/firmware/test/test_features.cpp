@@ -542,9 +542,64 @@ KC_TEST(pause_idle_sleep_and_usb) {
   host::deadlineMs = 150000;
   pLeft = 0;
   host::vbusScript = [](uint32_t ms) { return ms < 10000; };
-  host::buttonScript = [](uint32_t ms) -> uint8_t { return ms >= 80000 && ms < 80500 ? WAKE_BUTTONS : 0; };
+  host::buttonScript = [](uint32_t ms) -> uint8_t {
+    if (ms >= 80000 && ms < 80500) return WAKE_BUTTONS;
+    return ms >= 82000 && ms < 83400 ? BTN_B | BTN_A : 0;
+  };
   engine::runRound(PROBE, 0);
-  CHECK(host::sleeps == 1 && pLeft == 1, "unplugged: it sleeps (%u), onLeave %u", host::sleeps, pLeft);
+  CHECK(host::sleeps == 1 && pLeft == 2, "unplugged: it sleeps (%u), onLeave there and at the exit (%u)", host::sleeps, pLeft);
+}
+
+/* A game left alone on a cell pauses by itself and sleeps, and the wake finds it in the pause: until firmware 1.1 the
+   round was thrown away. A tool wakes to the menu, as before. */
+KC_TEST(a_round_left_alone_waits_in_the_pause) {
+  boot();
+  host::deadlineMs = 200000;
+  pLeft = 0;
+  static uint32_t framesAsleep, framesWoken;
+  static bool pausedAfterWake, heldAfterWake, onAfterResume;
+  framesAsleep = framesWoken = 0;
+  pausedAfterWake = heldAfterWake = onAfterResume = false;
+  host::buttonScript = [](uint32_t ms) -> uint8_t {
+    if (ms == 59000) framesAsleep = pFrames;
+    if (ms >= 70000 && ms < 70500) return WAKE_BUTTONS;
+    if (ms == 72000) {
+      framesWoken = pFrames;
+      pausedAfterWake = fbAt(0, 0, BR_LOW) && fbAt(4, 3, BR_MAX) && fbAt(8, 8, BR_MAX) && fbAt(6, 5, BR_OFF);
+      heldAfterWake = sound::musicPlaying() && R8_TMR1_INTER_EN == 0;
+      pPresses = 0;
+      pHeldSeen = 0;
+    }
+    if (ms >= 73000 && ms < 73060) return BTN_LEFT;  // resumes
+    if (ms == 73300) {
+      onAfterResume = sound::musicPlaying() && R8_TMR1_INTER_EN != 0;
+      snapPresses = pPresses;
+      snapHeld = pHeldSeen;
+    }
+    if (ms >= 75000 && ms < 76400) return BTN_B | BTN_A;  // and the exit
+    return 0;
+  };
+  engine::runRound(PROBE, 0);
+  CHECK(host::sleeps == 1 && host::sleptMs >= 8000 && host::sleptMs < 11000, "asleep once, from the minute to the wake: %u ms",
+        host::sleptMs);
+  CHECK(framesWoken >= framesAsleep && framesWoken <= framesAsleep + 60, "it ran up to the minute, not since (%u, %u)",
+        framesAsleep, framesWoken);
+  CHECK(pausedAfterWake, "woken: the pause picture, not the menu");
+  CHECK(heldAfterWake, "the tune is kept, held");
+  CHECK(pFrames > framesWoken + 50, "a press resumes the round (%u -> %u frames)", framesWoken, pFrames);
+  CHECK(onAfterResume, "and the tune carries on");
+  CHECK(snapPresses == 0 && !(snapHeld & BTN_LEFT), "the resuming press stays out of the game");
+  CHECK(pLeft == 2, "onLeave before the sleep and at the exit (%u)", pLeft);
+
+  /* a tool: asleep after its time, and the wake is the menu's */
+  boot();
+  host::deadlineMs = 200000;
+  static GameDef tool;
+  tool = PROBE;
+  tool.flags = GF_TOOL | GF_SCORELESS;
+  host::buttonScript = [](uint32_t ms) -> uint8_t { return ms >= 70000 && ms < 70500 ? WAKE_BUTTONS : 0; };
+  engine::runRound(tool, 0);
+  CHECK(host::sleeps == 1 && host::nowMs() < 73000, "a tool: back at the wake (%u ms)", host::nowMs());
 }
 
 /* The idle time runs from the last touch: a round that ends by itself

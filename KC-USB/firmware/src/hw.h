@@ -108,7 +108,7 @@ bool watchdogReset();
    32 KB. Reads go through flashData(). Erase sets every word of a page to
    HW_FLASH_ERASED (below), not 0xFFFFFFFF; write programs whole 32-bit
    words, onto erased words only. Both return false on a timeout. They stop
-   interrupts while they run, so park the display first. */
+   interrupts while they run; the picture stays on (flashctl.h). */
 #define SAVE_PAGE_SIZE 256
 /* What an erased flash word reads on the CH592. The flash reads through a
    scrambler: erased cells read as this, and a word written reads back as
@@ -133,8 +133,8 @@ bool flashWrite(uint32_t offset, const uint32_t* words, uint16_t nWords);
 /* The library (kcabi.h: KC_LIB_BASE..KC_LIB_END): game files in the CodeFlash, written over the
    USB link (usblink.h, LIB). Addresses are the flash's; nothing outside the library can be
    touched. Erase: a 256-byte page (address a multiple of 256), erased words reading a pattern, not
-   0xFF. Write: whole words, onto erased flash. Interrupts are off meanwhile (a few ms a page): the
-   caller parks the matrix first. libData() is where the library's bytes are read (the flash itself
+   0xFF. Write: whole words, onto erased flash. Interrupts are off meanwhile (a few ms a page); the
+   picture stays on (flashctl.h). libData() is where the library's bytes are read (the flash itself
    on the chip, a copy on the host). */
 const uint8_t* libData(uint32_t addr);
 bool libErase(uint32_t addr);

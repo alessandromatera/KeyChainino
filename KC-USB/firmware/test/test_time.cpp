@@ -242,6 +242,103 @@ KC_TEST(clock_survives_a_watchdog_reset) {
  *  The alarm, the timer                                              *
  * ------------------------------------------------------------------ */
 
+/* The alarm set for 07:00 at 06:58; a restart that keeps the clock (a game installed from the page, an update, the
+   watchdog) or none; then asleep past seven. Until firmware 1.1 the alarm showed ON after the restart and never rang. */
+static uint16_t ringsAtSeven(bool restart, bool on) {
+  boot();
+  longRun(HOUR);
+  timers::setClock(at(2026, 12, 21, 6, 58));
+  timers::Settings s = timers::settings();
+  s.alarmOn = on;
+  s.alarmHour = 7;
+  s.alarmMin = 0;
+  timers::setSettings(s);
+  timers::save();
+  if (restart) {
+    delay(500);
+    wall::begin();  // as main() after a reset
+    timers::begin();
+    CHECK(timers::alarmNext() == (on ? at(2026, 12, 21, 7, 0) : 0), "after the restart the next ring is %u", timers::alarmNext());
+  }
+  uint16_t before = ring::rung;
+  script({{2 * MIN + 5000, 2 * MIN + 6800, BTN_A}, {30 * MIN, 30 * MIN + 500, WAKE_BUTTONS}});
+  power::sleepUntilWake();
+  return (uint16_t)(ring::rung - before);
+}
+
+KC_TEST(alarm_rings_after_a_restart) {
+  CHECK(ringsAtSeven(false, true) == 1, "no restart: it rings");
+  CHECK(ringsAtSeven(true, true) == 1, "after a restart that kept the clock: it rings");
+  CHECK(ringsAtSeven(true, false) == 0, "switched off: it stays off through a restart");
+}
+
+KC_TEST(alarm_monday_to_friday_skips_the_weekend) {
+  /* Every day of a year: the next ring is the first weekday whose time is still to come. */
+  boot();
+  timers::Settings s = timers::settings();
+  s.alarmOn = 1;
+  s.alarmHour = 7;
+  s.flags |= TS_WEEKDAYS;
+  timers::setSettings(s);
+  for (uint32_t d = 0; d < 366; d++) {
+    for (uint32_t h : {6u, 7u, 8u}) {
+      uint32_t now = at(2028, 1, 1, 0, 0) + d * 86400 + h * 3600;
+      timers::setClock(now);
+      uint32_t want = now - h * 3600 + 7 * 3600;
+      wall::Date w;
+      for (;; want += 86400) {
+        wall::split(want, w);
+        if (want > now && w.weekday < 5) break;
+      }
+      CHECK(timers::alarmNext() == want, "day %u, %u:00: next %u, not %u", d, h, timers::alarmNext(), want);
+    }
+  }
+  /* asleep from Friday morning: Friday's and Monday's */
+  boot();
+  longRun(5 * 24 * HOUR);
+  timers::setClock(at(2026, 11, 13, 6, 58));
+  timers::setSettings(s);
+  uint32_t mon = 3 * 24 * HOUR;
+  script({{2 * MIN + 5000, 2 * MIN + 6800, BTN_A},
+          {mon + 2 * MIN + 5000, mon + 2 * MIN + 6800, BTN_A},
+          {mon + HOUR, mon + HOUR + 500, WAKE_BUTTONS}});
+  power::sleepUntilWake();
+  CHECK(ring::rung == 2 && ring::lastAnswer == ring::HELD, "Friday, then Monday (rang %u times)", ring::rung);
+  CHECK(timers::alarmNext() == at(2026, 11, 17, 7, 0), "next: Tuesday");
+}
+
+KC_TEST(stopwatch_counts_through_sleep_and_stops_when_full) {
+  boot();
+  longRun(5 * HOUR);
+  host::lsiScript = lsiSlow;
+  CHECK(!timers::watchRunning() && timers::watchMs() == 0 && !timers::needTime(), "stopped at 0");
+  delay(1000);
+  timers::watchGo(200);
+  CHECK(timers::watchRunning() && timers::watchMs() == 200, "from the press, 200 ms ago (%u)", timers::watchMs());
+  CHECK(timers::needTime(), "the sleep keeps time for it");
+  uint32_t t0 = host::nowMs();
+  script({{t0 + 40 * MIN, t0 + 40 * MIN + 500, WAKE_BUTTONS}});
+  power::sleepUntilWake();
+  int32_t off = (int32_t)(timers::watchMs() - (host::nowMs() - t0 + 200));
+  CHECK(off > -20 && off < 20 && ring::rung == 0, "40 minutes asleep on a slow LSI: %d ms off, no ring", off);
+  timers::watchGo(100);
+  uint32_t had = timers::watchMs();
+  CHECK(!timers::watchRunning() && !timers::needTime(), "stopped");
+  delay(5000);
+  CHECK(timers::watchMs() == had, "it stands");
+  timers::watchGo(0);
+  delay(1000);
+  CHECK(timers::watchMs() - had >= 1000 && timers::watchMs() - had < 1050, "it goes on from there");
+  timers::watchReset();
+  CHECK(!timers::watchRunning() && timers::watchMs() == 0, "back to 0");
+  timers::watchGo(0);
+  delay(100 * MIN);
+  CHECK(!timers::needTime(), "full: nothing left to keep time for");
+  CHECK(!timers::watchRunning() && timers::watchMs() == WATCH_MAX_MS, "it stops at 99:59.99");
+  timers::watchGo(0);
+  CHECK(!timers::watchRunning(), "full, it doesn't start");
+}
+
 KC_TEST(alarm_wakes_snoozes_and_stops) {
   /* 06:58, the alarm at 07:00, the board asleep: it wakes and rings at
      07:00; Up snoozes; it rings again 5 minutes on; A held 1 s stops it,

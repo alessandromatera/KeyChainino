@@ -65,6 +65,13 @@ void setLastGame(uint8_t idx);
 uint16_t hiScore(uint8_t gameIdx);
 bool submitScore(uint8_t gameIdx, uint16_t score);  // true = new record
 
+/* Marks: a game's one small number, how far it got, in a slot no game has its record in (37..47 are the menu's
+   memory of a library game: src/games/registry.cpp). Cleared with the scores. Games reach them through
+   engine::loadMark() and storeMark(). A stock game's `item` (stockgames/games.txt), what goes when the game is
+   taken out, is SAVE_MARK + the slot for a mark. */
+#define MARK_LEAP 36  // LEAP: the level reached, from 0
+#define SAVE_MARK 0x80
+
 /* The record between this board and another, for a two-player game:
    matches won by each side. The last VERSUS_SLOTS pairs are kept (a tag
    names the other board and the game; 0 is none), the newest first; a
@@ -98,7 +105,8 @@ void clearState(uint16_t tag);
    ITEM_TIME           the clock's and the alarm's settings (2026-11-13):
                        timers::Settings, 8 bytes, lowest byte first: alarm
                        on (0/1), alarm hour, alarm minute, flags (bit 0:
-                       the time after the KC face), the clock's trim (int16,
+                       the time after the KC face; bit 1: the alarm Monday
+                       to Friday only), the clock's trim (int16,
                        0.1 ppm), the TIMER card's last length (uint16, s).
    ITEM_PALACE         PALACE's progress (2026-11-21): 8 bytes, lowest byte
                        first: the format (1), the level reached (from 0),

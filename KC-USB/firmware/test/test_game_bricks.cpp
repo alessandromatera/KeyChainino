@@ -224,6 +224,32 @@ KC_TEST(bricks_hits_count) {
         bBricks(), engine::score);
 }
 
+/* Each wall starts quicker than the one before. Until firmware 1.1 walls 2, 3 and 4 all started at 100 ms a pixel: the
+   ball stepped on a whole number of 20 ms frames, and what was over was lost. The ball is timed on its first way up. */
+KC_TEST(bricks_each_wall_starts_quicker) {
+  const GameDef& g = gameNamed("BRICKS");
+  start(g, 2);
+  float ms[4] = {0, 0, 0, 0};
+  uint8_t r = GAME_ON;
+  for (int wall = 0; wall < 4 && r == GAME_ON; wall++) {
+    for (int i = 0; i < 20000 && r == GAME_ON && !(box(BR_LOW, BR_LOW, 7, 7).n > 0 && box(BR_LOW, BR_LOW, 5, 6).n == 0); i++)
+      r = bTrack(g, FRAME_MS, 0);  // to the serve
+    if (r != GAME_ON) break;
+    uint16_t before = engine::score;
+    run(g, 19);  // the tracker's A up
+    thumb = BTN_A;
+    run(g, 19);
+    thumb = 0;
+    int f = 0, y0 = bBall().y0;
+    while (bBall().n == 1 && bBall().y0 > 5 && f < 100) { run(g, 19); f++; }
+    CHECK(y0 == 10 && engine::score == before, "wall %d: timed from the paddle, no brick on the way (y %d)", wall + 1, y0);
+    ms[wall] = f * 20.0f / 5;
+    for (int i = 0; i < 60000 && r == GAME_ON && box(BR_LOW, BR_LOW, 5, 5).n < 12; i++) r = bTrack(g, FRAME_MS, 0);  // the sweep
+  }
+  CHECK(ms[0] > ms[1] && ms[1] > ms[2] && ms[2] > ms[3] && ms[3] > 0, "ms a pixel: %.0f, %.0f, %.0f, %.0f", (double)ms[0],
+        (double)ms[1], (double)ms[2], (double)ms[3]);
+}
+
 /* Every brick starts at BR_HIGH; each hit a tough one takes puts it a light down (BR_MID, then BR_LOW):
    walls 2 to 4 have two- and three-hit bricks. Rows 5 and 6 hold nothing lit at BR_LOW but the clear's
    sweep, which crosses the wall rows too. */

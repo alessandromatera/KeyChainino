@@ -300,7 +300,9 @@ and the radio's driver (`radio_phy.cpp`). Each part below names its file.
   measured against the crystal (over minutes while awake; asleep, a 12 ms count at a timed wake every 10 minutes). A trim
   is learnt from the owner's corrections and kept in flash. The time itself is lost when the cell comes out.
 - **The alarm and the timer** ring whatever the board is doing, waking it from sleep. Nothing armed and the clock not set:
-  the board makes no timed wakes at all.
+  the board makes no timed wakes at all. The alarm can keep to Monday to Friday. The stopwatch (TIMER, B) counts on asleep too,
+  up to 99:59. A restart keeps the clock and the alarm, but loses a running timer or stopwatch.
+- **KC Studio sets the clock every time it connects** to the computer's time, also when the board comes back after a restart.
 
 ### 5.2 The scan and the lights (`display.cpp`)
 
@@ -363,7 +365,8 @@ and the radio's driver (`radio_phy.cpp`). Each part below names its file.
   - the menu dims to half after 5 s untouched;
   - it sleeps after the **SLEEP** setting (15, 30, 60 or 120 s; 15 from the factory) from the last touch; a round waits
     at least 60 s, a patient one (LIFE) four times the setting;
-  - a paused round left alone saves (`onLeave`), sleeps, and wakes back into the pause with its tune held;
+  - a game left alone pauses by itself; paused, it saves (`onLeave`), sleeps, and wakes back into the pause with its tune
+    held. A tool wakes to the menu;
   - **B held 1.5 s** switches off on any card (a ring fills; let go before it is full and nothing happens). It works on
     USB too.
 - **Asleep:** the RAM the system needs is kept, the RTC runs, the wake pins and VBUS are armed. About 1.8 µA for the whole
@@ -412,7 +415,7 @@ cut the power at every flash operation. The picture stays lit while it writes (5
   loss, with the game's tune. A round left with B + A or by idle submits no score.
 - **The pool:** one RAM area (3.3) holds the running game's variables. The engine zeroes it when a card starts that isn't
   the one whose variables are there, so a round starts from zeros, as at power-on.
-- **Kept progress:** one game's saved state (112 bytes, LANTERN), the items (PALACE's level, DRAW, BADGE), and an
+- **Kept progress:** one game's saved state (112 bytes, LANTERN), the items (PALACE's level, DRAW, BADGE), LEAP's level (a mark among the records, cleared with them), and an
   `onLeave` hook the engine calls before the board leaves a round in any way (B + A, sleep, idle on USB).
 
 ### 5.10 Two boards: the radio link (`radio_phy.cpp`, `radio.cpp`, `link.cpp`, `engine_two.cpp`)
@@ -605,7 +608,7 @@ a game.
 
 | Command | Answer |
 |---|---|
-| `INFO` | `ok fw=kcusb proto=3 ver=1.0 family=EA6C72DB uid=<16 hex> image=<8 hex> boot=<8 hex> saves=<bytes> items=16 item_max=116 clock=<0/1> api=1`: the link's protocol, the firmware's version, the board's UF2 family (the one in every image's header, 6.3), the chip's ID, the system's sum, WCH's bootloader's fingerprint, the save area's size, the clock set or not, the KC API's version |
+| `INFO` | `ok fw=kcusb proto=3 ver=1.1 family=EA6C72DB uid=<16 hex> image=<8 hex> boot=<8 hex> saves=<bytes> items=16 item_max=116 clock=<0/1> api=1`: the link's protocol, the firmware's version, the board's UF2 family (the one in every image's header, 6.3), the chip's ID, the system's sum, WCH's bootloader's fingerprint, the save area's size, the clock set or not, the KC API's version |
 | `GAMES` | One line a card, `g <index> <save slot> <flags hex> <record> <NAME>`, then `ok n=<cards>` |
 | `SAVES` | The whole save area, one line per 64 bytes, `s <offset hex> <128 hex>`, then `ok n=<bytes>`: a backup |
 | `ERASE` | The whole save area erased (a restore's first step); from here the board restarts when the session ends |
@@ -628,7 +631,7 @@ A session, from a terminal program or a script:
 
 ```
 > INFO
-< ok fw=kcusb proto=3 ver=1.0 … clock=1 api=1
+< ok fw=kcusb proto=3 ver=1.1 … clock=1 api=1
 > TIME
 < ok t=849038400
 > ITEM 8 48454C4C4F
@@ -762,7 +765,8 @@ back with the next stock update.
 
 Each game's record and its save (up to 100 bytes) are in one of 24 logs (3.2), under the game's id: its name's FNV-1a
 hash. Another game finds neither; renaming a game makes it a new game; a new version, wherever it lies, finds both. Taking
-a game out empties its log (not with `KEEP`). With all 24 logs in use, a game no longer in the library gives its log up.
+a game out empties its log (not with `KEEP`). With all 24 logs in use, a game no longer in the library gives its log up;
+if all 24 are of games still there, a 25th keeps no record (KC Studio says so as it goes on).
 The stock games keep their records in the stock slots, as before they were game files. The `SAVES` backup carries
 everything.
 

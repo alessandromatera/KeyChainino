@@ -10,11 +10,15 @@
  *
  * When one comes due, service() rings it (ring.h) and applies the answer:
  *
- *   ALARM     daily at alarmHour:alarmMin. Any press snoozes SNOOZE_MS;
+ *   ALARM     at alarmHour:alarmMin, every day or Monday to Friday
+ *             (TS_WEEKDAYS). Any press snoozes SNOOZE_MS;
  *             A held 1 s stops it till tomorrow; unanswered for a minute
  *             it snoozes by itself, up to MISSES_MAX times in a row.
  *   TIMER     a press (or A held) ends it; unanswered, it rings again
  *             SNOOZE_MS later, up to MISSES_MAX times, then ends.
+ *
+ * The stopwatch (the TIMER card's other face) only counts: it never rings
+ * or wakes the board, and stops by itself at WATCH_MAX_MS.
  *
  * Who calls service(): the menu each pass, the engine between a game's
  * frames (the game frozen meanwhile, then carrying on), and the sleep
@@ -36,11 +40,14 @@
 #define MISSES_MAX 3                 // unanswered rings in a row before it gives up
 
 #define TS_SHOW_AT_WAKE 0x01  // Settings::flags: the time after the KC face at a wake (CLOCK card)
+#define TS_WEEKDAYS 0x02      // the alarm rings Monday to Friday only (ALARM card; firmware 1.1)
+
+#define WATCH_MAX_MS 5999990UL  // the stopwatch stops here: 99:59.99
 
 namespace timers {
 
 struct Settings {
-  uint8_t alarmOn;    // 1: rings every day at alarmHour:alarmMin (needs the clock)
+  uint8_t alarmOn;    // 1: rings at alarmHour:alarmMin, every day or with TS_WEEKDAYS (needs the clock)
   uint8_t alarmHour;  // 0..23
   uint8_t alarmMin;   // 0..59
   uint8_t flags;      // TS_*
@@ -70,6 +77,13 @@ void timerStart(uint32_t ms);
 void timerStop();
 bool timerRunning();     // counting, or waiting to ring again after a miss
 uint32_t timerLeftMs();  // 0 when not running (or due)
+
+/* ---- The stopwatch ---- */
+/* Start, or stop, as of agoMs ago (when the button went down); a start after a stop counts on. */
+void watchGo(uint16_t agoMs);
+void watchReset();       // stopped at 0
+bool watchRunning();
+uint32_t watchMs();      // what it has counted, at most WATCH_MAX_MS
 
 /* ---- The schedule ---- */
 /* The clock is set, or something is armed: the sleep keeps time

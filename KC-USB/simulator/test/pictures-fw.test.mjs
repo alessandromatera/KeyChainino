@@ -21,6 +21,7 @@ import { loadFirmware } from '../src/loader.mjs';
 import { BOARD, fw } from '../tools/fw.mjs';
 import { PICTURES } from '../../firmware/pictures/art/pictures.mjs';
 import { TUNES, FX_TUNES, SOUND_ON_TUNE } from '../../firmware/pictures/art/tunes.mjs';
+import { VERSION_RE } from './version.mjs';
 
 const ELF = fw('pictures', 'kcusb.elf');
 const FW_TOOLS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'firmware', 'tools');
@@ -220,7 +221,7 @@ test('B turns the sound off and back on, a speaker shows which, the picture stay
 test('the link: INFO says fw=pictures, GAMES lists none, the stock\'s items are refused', { skip }, () => {
   const h = board({ computer: true });
   h.run(1500);
-  assert.match(ask(h, 'INFO'), /^ok fw=pictures proto=3 ver=1\.0 family=[0-9A-F]{8} uid=[0-9a-f]{16} image=[0-9A-F]{8} boot=[0-9A-F]{8} saves=16384 items=16 item_max=116 pics=1 clock=0\n$/);
+  assert.match(ask(h, 'INFO'), new RegExp(`^ok fw=pictures proto=3 ver=${VERSION_RE} family=[0-9A-F]{8} uid=[0-9a-f]{16} image=[0-9A-F]{8} boot=[0-9A-F]{8} saves=16384 items=16 item_max=116 pics=1 clock=0\\n$`));
   assert.equal(ask(h, 'GAMES'), 'ok n=0\n');
   assert.equal(ask(h, `ITEM 0 ${'00'.repeat(72)}`), 'err argument\n', 'DRAW\'s pictures are the stock firmware\'s');
   assert.equal(ask(h, `ITEM 8 ${hex(new TextEncoder().encode('HI'))}`), 'err argument\n', 'BADGE\'s text too');
@@ -590,7 +591,8 @@ test('a text card over the link: it scrolls round and round, non-stop, a column 
   assert.ok(p, 'one column at a time, to the left');
   assert.ok(new Set(p).size === m.per, `round the whole lap and on (${p.length} steps)`);
   const gaps = shown.slice(1).map(([t], i) => t - shown[i][0]);
-  assert.ok(gaps.every((g) => g >= 60 && g <= 80), `a column every 70 ms, never a pause: ${Math.min(...gaps)}..${Math.max(...gaps)} ms`);
+  /* one scan frame (10 ms) either way: a step close to a frame's start shows in the next one, now and then */
+  assert.ok(gaps.every((g) => g > 59.9 && g < 80.1), `a column every 70 ms, never a pause: ${Math.min(...gaps)}..${Math.max(...gaps)} ms`);
 
   h.tap('right', 90);
   assert.equal(settle(h, 5000), rowsLights(DRAW_X), 'Right: the drawing after it stands still');

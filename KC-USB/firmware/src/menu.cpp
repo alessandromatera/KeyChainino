@@ -94,7 +94,7 @@ static uint32_t textEndAt;      // when the last text finished scrolling
 static uint8_t offRing;         // the off hold's ring on screen: its pixels + 1 (0: not shown)
 static bool fading;             // the menu is coming up out of the dark (enter())
 static uint32_t fadeAt;
-static uint16_t bHeldMs;        // how long the B being held has been down (the tap that mutes is a short one)
+static uint16_t bHeldMs;        // how long the B being held has been down (tappedB())
 static bool bWithA;             // A was down meanwhile
 static bool dimmed;             // left alone on the cell: fading to, or at, DIM_FADE
 static uint32_t dimAt;          // when that fade began
@@ -128,9 +128,7 @@ static uint8_t cardOf(uint8_t g) {
   return 0;
 }
 
-#if KC_API
-/* The cards, built at start (begin()). Only the KC API build: the stock
-   image's code stays as it was. */
+/* The cards, built at start (begin()). */
 static void buildCards() {
   nMain = 0;
   for (uint8_t g = 0; g < engine::numGames() && nMain < MAX_CARDS - 2; g++)
@@ -138,18 +136,9 @@ static void buildCards() {
   if (engine::numTools()) mainCards[nMain++] = CARD_TOOLS;
   mainCards[nMain++] = CARD_GEAR;
 }
-#endif
 
 void begin() {
-#if KC_API
   buildCards();
-#else
-  nMain = 0;
-  for (uint8_t g = 0; g < engine::numGames() && nMain < MAX_CARDS - 2; g++)
-    if (!(engine::game(g).flags & GF_TOOL)) mainCards[nMain++] = g;
-  if (engine::numTools()) mainCards[nMain++] = CARD_TOOLS;
-  mainCards[nMain++] = CARD_GEAR;
-#endif
   uint8_t last = engine::gameOfSlot(save::lastGame());  // stored as the game's record slot
   selected = cardOf(last);
   toolSel = 0;
@@ -394,7 +383,7 @@ static const char SPACE_BEST[] = "  BEST ";
 static void startName() {
   uint16_t best = 0;
   if (screen == GAMES && !isGear(selected) && !isTools(selected))
-    best = save::hiScore(engine::saveSlot(mainCards[selected]));
+    best = engine::recordOf(mainCards[selected]);
   if (best) {
     strcpy(valueText, SPACE_BEST);
     utoa(best, valueText + sizeof(SPACE_BEST) - 1, 10);
@@ -406,7 +395,6 @@ static void startName() {
 
 static void openSettings() {
   text::stop();
-  engine::keepVolume();
   sound::cue(sound::CUE_CLICK);
   screen = SETTINGS;
   buildItems();
@@ -451,7 +439,6 @@ static void handOver() {
 static void goToSleep() {
   text::stop();
   handOver();
-  engine::keepVolume();  // a mute made here is kept
   brand::sleep();  // goodbye, sleep, hello after the Left + A wake
   enter();
 }
@@ -510,7 +497,6 @@ static void leaveTools() {
 
 static int8_t launch(uint8_t game) {
   text::stop();
-  engine::keepVolume();  // a mute made in the carousel is kept
   sound::cue(sound::CUE_CLICK);
   save::setLastGame(engine::saveSlot(game));
   launchAnimation();
@@ -563,6 +549,7 @@ static void toggleMute() {
     step = 0;
   }
   sound::setVolume(sound::volumeOfStep(step));
+  engine::keepVolume();
   if (unmute) sound::cue(sound::CUE_OK);  // heard at the new volume
   bool nameSeen = nameDone || text::active();
   text::stop();
@@ -575,23 +562,25 @@ static void toggleMute() {
   nameDone = nameSeen;
 }
 
-static int8_t tickGames() {
-  /* A B tap = pressed and let go inside OFF_RING_MS, with A never down meanwhile (B + A is the exit). The
-     hold is read first, while B is still down: a longer one is the switch-off's, never a mute. */
-  bool muteTap = input::released(BTN_B);
+/* A B tap = pressed and let go inside OFF_RING_MS, with A never down meanwhile (B + A is the exit). Asked
+   before tickOffHold(), at every pass: a longer press is the switch-off's, never a tap. */
+static bool tappedB() {
+  bool tap = input::released(BTN_B);
   if (input::held(BTN_B)) {
     uint16_t h = input::heldMs(BTN_B);
     if (h > bHeldMs) bHeldMs = h;
     if (input::held(BTN_A)) bWithA = true;
   }
-  if (muteTap) {
-    muteTap = bHeldMs < OFF_RING_MS && !bWithA;
-    bHeldMs = 0;
-    bWithA = false;
-  } else if (!input::held(BTN_B)) {
+  if (tap) tap = bHeldMs < OFF_RING_MS && !bWithA;
+  if (!input::held(BTN_B)) {
     bHeldMs = 0;
     bWithA = false;
   }
+  return tap;
+}
+
+static int8_t tickGames() {
+  bool muteTap = tappedB();
   if (tickOffHold()) return -1;
   tickCarousel();
   if (input::pressed(BTN_A)) {
@@ -613,17 +602,15 @@ static int8_t tickGames() {
   return -1;
 }
 
-/* The TOOLS carousel: Left/Right as the main one, A runs the tool, B goes
-   back to the TOOLS card, B held switches the board off. Up and Down do
+/* The TOOLS carousel: Left/Right as the main one, A runs the tool, B tapped
+   goes back to the TOOLS card, B held switches the board off. Up and Down do
    nothing here, as on the main carousel. */
 static int8_t tickTools() {
+  bool back = tappedB();
+  if (tickOffHold()) return -1;
   tickCarousel();
-  if (input::heldMs(BTN_B) >= OFF_HOLD_MS && !input::held(BTN_A)) {
-    goToSleep();
-    return -1;
-  }
   if (input::pressed(BTN_A)) return launch(engine::toolGame(toolSel));
-  if (input::pressed(BTN_B)) {
+  if (back) {
     leaveTools();
     return -1;
   }
@@ -743,16 +730,12 @@ static void tickSettings() {
     if (h || shown) {
       if (text::active()) text::stop();
       if (h >= CLEAR_HOLD_MS) {
+        save::clearScores();
 #if KC_API
-        save::clearScores();
         kc::clearRecords();  // the library's games keep their own (kcapi.h)
-        sound::cue(sound::CUE_OK);
-        engine::scrollP(PSTR("CLEARED"));
-#else
-        save::clearScores();
-        sound::cue(sound::CUE_OK);
-        engine::scrollP(PSTR("CLEARED"));
 #endif
+        sound::cue(sound::CUE_OK);
+        engine::scrollP(PSTR("CLEARED"));
         input::flush();
         h = 0;
       }

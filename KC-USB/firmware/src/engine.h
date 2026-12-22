@@ -11,8 +11,8 @@
  * the fixed 50 Hz timestep, flushing the display after every frame, the
  * exit (hold B + A: the game freezes, a ring fills round the edge, then it
  * closes like an iris and the menu is back;
- * let go first and it's paused, a press resumes), sleeping when the board
- * is put down (on USB, back to the menu instead), the end-of-round tune, the score
+ * let go first and it's paused, a press resumes), pausing and sleeping when
+ * the board is put down (a tool only sleeps; on USB, back to the menu), the end-of-round tune, the score
  * and the record. Games keep their score in engine::score.
  *
  * Pacing idiom for games: keep a ms accumulator, add FRAME_MS each frame,
@@ -142,6 +142,7 @@ void selectGame(uint8_t idx);
 /* The game's record slot in the saves (save::hiScore, submitScore, lastGame), fixed for the game whatever
    its menu place (registry.cpp); gameOfSlot() is its menu index again (0 if no game has that slot). */
 uint8_t saveSlot(uint8_t idx);
+uint16_t recordOf(uint8_t idx);  // the best score of a table entry, wherever it is kept
 uint8_t gameOfSlot(uint8_t slot);
 /* The TOOLS card's carousel (registry.cpp): how many, and the i-th one's
    index in the games' table. */
@@ -159,8 +160,8 @@ void runRound(const GameDef& g, uint8_t slot);
    from the pause), when it goes back to the menu on USB, and before the
    board sleeps (also from a pause left alone, after which the round
    carries on when woken: onLeave must only save). The state itself goes through these (save.h),
-   which a game may also call at its own save points: the write blanks
-   the screen for a few ms. */
+   which a game may also call at its own save points: the picture stays on, but
+   the write holds the game up for a few ms. */
 extern void (*onLeave)();
 bool loadState(uint16_t tag, void* buf, uint8_t len);
 void storeState(uint16_t tag, const void* buf, uint8_t len);
@@ -169,11 +170,14 @@ void clearState(uint16_t tag);
 /* The owner's things, kept in DataFlash slots (save.h, "Items": the slots
    and each one's format): DRAW's pictures, BADGE's text. loadItem() copies
    up to max bytes and returns the stored length (0 = empty); storeItem()
-   writes only if the bytes changed (len 0 empties the slot), blanking the
-   screen for a few ms: at a moment that suits (a picture finished, the
+   writes only if the bytes changed (len 0 empties the slot) and holds the
+   game up for a few ms: at a moment that suits (a picture finished, the
    card left: onLeave), never every frame. */
 uint8_t loadItem(uint8_t id, void* buf, uint8_t max);
 void storeItem(uint8_t id, const void* buf, uint8_t len);
+/* A mark (save.h: MARK_*): how far a game got, one number. storeMark() only ever raises it; 0 forgets it. */
+uint16_t loadMark(uint8_t slot);
+void storeMark(uint8_t slot, uint16_t v);
 
 /* Set by a game while it shows something meant to be watched for as long
    as it is up (BADGE's scrolling name, DRAW's slideshow): the round then
@@ -185,8 +189,8 @@ extern bool keepAwake;
 /* How long the board may sit untouched before it sleeps, from the
    setting (menu), in ms. */
 uint32_t idleSleepMs();
-/* Write the sound's current volume to the settings record (nothing if it is the one stored). The menu and
-   the round call it when they hand over, never in a pause: a flash write blanks the screen. */
+/* Write the sound's current volume to the settings record (nothing if it is the one stored): at each change,
+   the pause's Up / Down and the menu's B tap. */
 void keepVolume();
 
 #if KC_RADIO

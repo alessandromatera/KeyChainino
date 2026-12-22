@@ -481,7 +481,7 @@ KC_TEST(menu_b_tap_mutes_and_unmutes) {
     CHECK(host::sleeps == 0 && !menu::inToolsCarousel() && menu::card() == 0, "still on the card");
     press(BTN_B, 100, 700);
     CHECK(sound::volume() == starts[k], "a second tap is back to %u (%u)", starts[k], sound::volume());
-    CHECK(host::flashWrites == writes, "no flash write per tap (%u)", host::flashWrites - writes);
+    CHECK(host::flashWrites - writes <= 2, "a write a tap at most (%u)", host::flashWrites - writes);
   }
 
   /* the speaker is shown for half a second, then the card is back; no name text restarted */
@@ -522,14 +522,11 @@ KC_TEST(menu_b_tap_mutes_and_unmutes) {
   menuFor(host::nowMs() + 3000);
   CHECK(!text::active(), "it is not restarted");
 
-  /* the mute is written when the menu hands over: a launch */
+  /* the mute is written at once */
   freshMenu();
-  press(BTN_B, 100, 700);
   uint32_t writes = host::flashWrites;
-  press(BTN_A, 60, 1500);
-  CHECK(launched >= 0, "A launched");
-  CHECK(save::settings().volume == VOL_OFF, "the mute is in the saves after the launch (%u)", save::settings().volume);
-  CHECK(host::flashWrites > writes, "written at the hand-over");
+  press(BTN_B, 100, 700);
+  CHECK(host::flashWrites > writes && save::settings().volume == VOL_OFF, "the mute is in the saves (%u)", save::settings().volume);
 
   /* and when the board sleeps */
   freshMenu();
@@ -539,6 +536,27 @@ KC_TEST(menu_b_tap_mutes_and_unmutes) {
   CHECK(host::sleeps >= 1 && save::settings().volume == VOL_OFF, "a muted board that sleeps keeps it (%u)", save::settings().volume);
   save::begin(engine::numGames());
   CHECK(save::settings().volume == VOL_OFF, "also from the flash");
+}
+
+KC_TEST(tools_b_taps_back_and_holds_off) {
+  /* in the TOOLS carousel: a tap is back to its card, a hold shows the ring and switches off, as on the main one */
+  freshMenu();
+  press(BTN_LEFT, 60, 600);
+  press(BTN_LEFT, 60, 600);
+  press(BTN_A, 60, 900);
+  CHECK(menu::inToolsCarousel(), "TOOLS is open");
+  uint32_t t = host::nowMs();
+  script({{t + 100, t + 900, BTN_B}, {t + 3000, t + 5000, BTN_B}, {t + 9000, t + 9500, WAKE_BUTTONS}});
+  menuFor(t + 850);
+  CHECK(menu::inToolsCarousel() && gfx::get(6, 0) == BR_MID, "the ring fills (%u)", gfx::get(6, 0));
+  menuFor(t + 2500);
+  CHECK(menu::inToolsCarousel() && host::sleeps == 0, "let go before 1.5 s: still in TOOLS, still on");
+  menuFor(t + 11000);
+  CHECK(host::sleeps == 1, "held 1.5 s: off (%u)", host::sleeps);
+  CHECK(menu::inToolsCarousel(), "and the wake comes back to TOOLS");
+  CHECK(sound::volume() == VOL_HIGH, "no mute (%u)", sound::volume());
+  press(BTN_B, 100, 700);
+  CHECK(!menu::inToolsCarousel() && sound::volume() == VOL_HIGH, "B tapped: back, no mute");
 }
 
 KC_TEST(menu_b_hold_switches_off_never_mutes) {
@@ -647,7 +665,6 @@ KC_TEST(pause_up_down_steps_the_sound) {
   qPicLow = qPicBack = qPicOff = qPicClamp = false;
   host::buttonScript = qScript;
   engine::runRound(QPROBE, 0);
-  uint32_t writesAfter = host::flashWrites;
   CHECK(qVol[0] == VOL_HIGH, "starts at HIGH (%u)", qVol[0]);
   CHECK(qVol[1] == VOL_LOW, "Down: LOW (%u)", qVol[1]);
   CHECK(qPicLow, "the speaker with two bars is shown (12 x 12, the pause picture gone)");
@@ -658,9 +675,8 @@ KC_TEST(pause_up_down_steps_the_sound) {
   CHECK(qVol[5] == VOL_EFFECTS, "Up: EFFECTS (%u)", qVol[5]);
   CHECK(qVol[6] == VOL_HIGH, "Up past HIGH: stays HIGH (%u)", qVol[6]);
   CHECK(qF1 > 0 && qF2 == qF1 && qF3 == qF1, "the round stayed paused throughout (%u %u %u frames)", qF1, qF2, qF3);
-  CHECK(qW1 == qW2, "no flash write in the pause (%u -> %u)", qW1, qW2);
-  CHECK(save::settings().volume == VOL_LOW, "the round's end wrote the new volume: LOW (%u)", save::settings().volume);
-  CHECK(writesAfter > qW2, "written at the end of the round");
+  CHECK(qW2 > qW1, "each step is written in the pause (%u -> %u)", qW1, qW2);
+  CHECK(save::settings().volume == VOL_LOW, "the last one is kept: LOW (%u)", save::settings().volume);
   CHECK(sound::volume() == VOL_LOW, "and the sound is at it (%u)", sound::volume());
 
   /* the menu can't write a stale volume back: its settings are written from sound::volume() */

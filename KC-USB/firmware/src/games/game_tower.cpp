@@ -2,7 +2,8 @@
  * TOWER — stack a tower to the top. A row slides across the screen; press
  * A to drop it on the tower. Whatever overhangs the row below is cut off
  * and falls away, so the tower narrows with every mistake; a perfect drop
- * keeps the full width and sparkles. A drop that misses the tower
+ * keeps the width and sparkles, and GROW_EVERY of them in a row give a lost
+ * pixel back (never wider than the first row). A drop that misses the tower
  * altogether ends the round; a row dropped on the top line wins. The
  * rows slide faster as the tower climbs. Score = rows placed (11 to win).
  *
@@ -23,6 +24,7 @@ namespace tower {
 #define STEP_MS 11    // quicker by this much per row placed
 #define MIN_MS 70
 #define START_W 6
+#define GROW_EVERY 2  // perfect drops in a row that give a pixel back
 #define DEBRIS_MS 55   // ms per row of the falling cut-off
 #define SPARKLE_MS 420
 #define END_MS 800     // how long the end plays before the result
@@ -46,7 +48,7 @@ static const Sfx FX_MISS[] PROGMEM = {{900, 200, 200, SFX_NOISE}, {0, 0, 0, 0}};
 /* Its RAM, in the game pool shared by all the games (engine.h, "The game pool"):
    zeroed when another card was played since, kept when this one is played again. */
 struct Pool {
-  Sfx fxNote[4];  // the note of a drop, built when it's played
+  Sfx fxNote[5];  // the note of a drop, built when it's played
   uint16_t tw[MATRIX_H];  // the tower: bit x of row y
   int8_t y;               // row being placed: 10 (on the base) up to 0
   uint8_t width;
@@ -59,6 +61,7 @@ struct Pool {
   int8_t sparkleY;
   uint16_t endMs;
   uint8_t endResult;      // GAME_ON while playing
+  uint8_t streak;         // perfect drops in a row, since the last pixel given back
 };
 GAME_POOL(Pool);
 
@@ -66,12 +69,13 @@ static uint8_t rowsPlaced() { return (uint8_t)(11 - P.y); }
 
 static uint16_t curMask() { return (uint16_t)(((1 << P.width) - 1) << P.pos); }
 
-static void playNote(uint8_t idx, bool perfect) {  // not perfect: the cut-off falls after it
+static void playNote(uint8_t idx, bool perfect, bool grown) {  // not perfect: the cut-off falls after it
   uint16_t hz = pgm_read_word(&NOTE_HZ[idx]);
   uint8_t n = 0;
   P.fxNote[n++] = {hz, hz, 110, SFX_TONE};
   if (perfect) {  // a bright ping an octave-and-a-bit above
     P.fxNote[n++] = {(uint16_t)(hz + hz / 2), (uint16_t)(hz * 2), 60, SFX_TONE};
+    if (grown) P.fxNote[n++] = {(uint16_t)(hz * 2), (uint16_t)(hz * 2), 90, SFX_TONE};  // and it stays up there
   } else {
     P.fxNote[n++] = {1500, 400, 100, SFX_TONE};
   }
@@ -132,11 +136,18 @@ static void lockRow() {
     return;
   }
 
+  bool perfect = cut == 0, grown = false;
+  if (!perfect) {
+    P.streak = 0;
+  } else if (P.width < START_W && ++P.streak >= GROW_EVERY) {  // a pixel back, on the side with more room
+    P.streak = 0;
+    grown = true;
+    overlap |= P.pos > MATRIX_W - P.width - P.pos ? (uint16_t)(overlap >> 1) : (uint16_t)(overlap << 1);
+  }
   P.tw[P.y] = overlap;
   P.width = (uint8_t)__builtin_popcount(overlap);
   engine::score = rowsPlaced();
-  bool perfect = cut == 0;
-  playNote(rowsPlaced() - 1, perfect);
+  playNote(rowsPlaced() - 1, perfect, grown);
   if (perfect) {
     P.sparkleMs = SPARKLE_MS;
     P.sparkleY = P.y;
@@ -163,6 +174,7 @@ void reset() {
   P.sparkleMs = 0;
   P.endMs = 0;
   P.endResult = GAME_ON;
+  P.streak = 0;
   startRow();
   draw();
 }

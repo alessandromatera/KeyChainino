@@ -20,7 +20,8 @@
  * The wall clock is that time plus an offset set from the CLOCK card:
  * local time, in seconds since 2000-01-01 00:00 (Saturday), no time zones
  * or summer time (the owner corrects by hand). Kept in RAM only: lost when
- * the cell comes out or the watchdog resets the chip (isSet() false).
+ * the cell comes out (isSet() false). A reset that keeps the RAM (the
+ * watchdog's, the USB link's RESTART) keeps the clock: keep.h.
  *
  * The trim: what is left is mostly the crystal's own error and any
  * difference in the LSI between sleep and the moments it is counted. When

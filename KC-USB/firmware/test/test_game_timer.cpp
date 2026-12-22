@@ -2,12 +2,14 @@
  * test_game_timer.cpp — TIMER: the length (MM over SS, +-1 min and +-10 s,
  * its limits), start, the countdown (rounded up) and its shrinking bar,
  * stop, the length remembered, the unanswered ring's blinking 00:00, and the
- * exit gesture that must change nothing.
+ * exit gesture that must change nothing; the stopwatch.
  */
 #include "time_cards.h"
 
 namespace timercard {
 uint16_t testLen();
+bool testWatch();
+bool testSaying();
 }
 
 static const GameDef& tm() { return gameNamed("TIMER"); }
@@ -208,4 +210,111 @@ KC_TEST(timer_held_button_at_the_opening_is_lifted_first) {
   thumb = 0;
   run(tm(), 100);
   CHECK(!timers::timerRunning(), "the A that opened the card didn't start the timer");
+}
+
+/* ---- the stopwatch ---- */
+
+static void openWatch() {
+  open();
+  press(BTN_B);
+  CHECK(timercard::testWatch() && timercard::testSaying(), "B: the stopwatch, and its name");
+}
+
+KC_TEST(timer_b_goes_to_the_stopwatch_and_back) {
+  openWatch();
+  run(tm(), 5000);
+  CHECK(!timercard::testSaying() && shows(0, 0), "00 over 00 after the name");
+  CHECK(tcNow().at(1, 11) == BR_HIGH && tcNow().count(BR_HIGH, 11, 11) == 1, "the tenths' pixel at its start");
+  press(BTN_UP);
+  press(BTN_LEFT);
+  press(BTN_DOWN);
+  CHECK(timercard::testLen() == 300 && timers::watchMs() == 0, "the D-pad changes nothing here");
+  press(BTN_B);
+  CHECK(!timercard::testWatch(), "B again: the timer");
+  press(BTN_A);  // ends the name, and acts
+  CHECK(timers::timerRunning() && !timers::watchRunning(), "A starts the timer, not the watch");
+}
+
+KC_TEST(stopwatch_starts_stops_and_resets) {
+  openWatch();
+  press(BTN_A, 300);  // held 300 ms: from its press; the name still scrolling
+  CHECK(timers::watchRunning(), "A starts it");
+  uint32_t ms = timers::watchMs();
+  CHECK(ms >= 300 && ms <= 360, "from the press, not the release (%u ms)", ms);
+  run(tm(), 65000);
+  ms = timers::watchMs();
+  CHECK(shows(1, (uint8_t)(ms / 1000 - 60)), "MM over SS (%u ms)", ms);
+  CHECK(tcNow().at((int)(1 + ms / 100 % 10), 11) == BR_HIGH && tcNow().count(BR_HIGH, 11, 11) == 1, "the tenth");
+  press(BTN_DOWN);
+  CHECK(timers::watchRunning() && timers::watchMs() > ms, "Down does nothing while it runs");
+  ms = timers::watchMs();
+  press(BTN_A, 400);
+  uint32_t end = timers::watchMs();
+  CHECK(!timers::watchRunning() && end >= ms && end <= ms + 40, "A stops it at the press (%u after)", end - ms);
+  run(tm(), 3000);
+  CHECK(timers::watchMs() == end, "it stands");
+  thumb = BTN_UP;
+  run(tm(), 100);
+  CHECK(shows((uint8_t)(end / 1000 % 60), (uint8_t)(end % 1000 / 10)), "Up held: SS over the hundredths");
+  thumb = 0;
+  run(tm(), 100);
+  press(BTN_A);
+  run(tm(), 1000);
+  CHECK(timers::watchRunning() && timers::watchMs() > end + 900, "A: on from there");
+  press(BTN_A);
+  press(BTN_DOWN);
+  CHECK(timers::watchMs() == 0 && shows(0, 0), "Down: 00 over 00");
+}
+
+KC_TEST(stopwatch_and_timer_run_together) {
+  openWatch();
+  press(BTN_A);
+  press(BTN_B);
+  press(BTN_A);
+  CHECK(timers::watchRunning() && timers::timerRunning(), "both run");
+  tm().reset();
+  frames(3);
+  CHECK(!timercard::testWatch(), "the card opens on the timer");
+  timers::timerStop();
+  tm().reset();
+  frames(3);
+  CHECK(timercard::testWatch() && !timercard::testSaying(), "with the timer stopped, on the watch");
+  press(BTN_A);
+  tm().reset();
+  frames(3);
+  CHECK(!timercard::testWatch() && timers::watchMs() > 0, "a stopped one waits behind B");
+}
+
+KC_TEST(stopwatch_keeps_the_board_awake_a_while) {
+  openWatch();
+  tcLong(30 * 60000UL);
+  run(tm(), 5000);
+  CHECK(!engine::keepAwake, "stopped: it sleeps as usual");
+  press(BTN_A);
+  run(tm(), 9 * 60000);
+  CHECK(engine::keepAwake, "9 minutes on: awake");
+  run(tm(), 61000);
+  CHECK(!engine::keepAwake && timers::watchRunning(), "after 10 it may sleep, the watch runs on");
+  press(BTN_UP);
+  CHECK(engine::keepAwake, "a press: 10 more");
+  press(BTN_B);
+  frames(2);
+  CHECK(!engine::keepAwake, "not for the timer's face");
+}
+
+KC_TEST(stopwatch_exit_gesture_changes_nothing) {
+  openWatch();
+  run(tm(), 5000);
+  for (int running = 0; running < 2; running++) {
+    for (uint8_t first : {BTN_B, BTN_A}) {
+      thumb = first;
+      run(tm(), 60);
+      thumb = BTN_B | BTN_A;
+      run(tm(), 600);
+      thumb = 0;
+      run(tm(), 100);
+      CHECK(timercard::testWatch() && timers::watchRunning() == (running == 1), "B + A: nothing");
+    }
+    press(BTN_A);
+  }
 }

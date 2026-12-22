@@ -52,11 +52,9 @@
  *   SCORES         hold A for 2 s to clear every record
  *   VERSION        the firmware's version; its text adds the cell's lowest
  *                  reading since the wake and the watchdog's resets
- *                  (the BATTERY card was taken out 2026-11-15: battery.h)
  * Settling on a setting scrolls its name and value. The sleep time is saved
- * when the settings are left; the sound, by engine::keepVolume() (the one
- * place that writes it: the menu, and the round, which writes what its pause
- * changed when it ends).
+ * when the settings are left, and the sound with it; a mute (B tapped) and the
+ * pause's Up / Down write the sound at once (engine::keepVolume()).
  *
  * No button for the sleep time powers the board down; Left + A wakes it.
  * On USB nothing is saved by sleeping, so the board doesn't: after the

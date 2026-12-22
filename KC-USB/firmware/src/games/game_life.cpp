@@ -3,9 +3,9 @@
  *
  * Paused (the start): the D-pad moves a blinking cursor (it steps, then
  * repeats while held), A toggles the cell under it (hold A for a moment to
- * clear the board), B runs. Running: B pauses, Up / Down change the speed
- * (a bar on the bottom row shows it for a moment), A injects a random
- * glider. If the colony dies out it pauses by itself.
+ * clear the board, hold on for a random one), B runs. Running: B pauses,
+ * Up / Down change the speed (a bar on the bottom row shows it for a
+ * moment), A injects a random glider. If the colony dies out it pauses by itself.
  *
  * Levels: a cell that was just born BR_MAX, the next generation BR_HIGH,
  * settled cells BR_MID (newborns stand out; a still colony stays easy on
@@ -24,6 +24,7 @@ namespace life {
 #define BLINK_MS 280
 #define BAR_MS 900         // how long the speed bar shows
 #define CLEAR_HOLD_MS 800  // A held this long (paused) clears the board
+#define FILL_HOLD_MS 1600  // held on this long: random cells, one in three
 #define BLIP_GAP_MS 250
 #define SPEEDS 6
 
@@ -74,6 +75,16 @@ static void clearBoard() {
   for (uint8_t y = 0; y < MATRIX_H; y++) {
     P.grid[y] = 0;
     for (uint8_t x = 0; x < MATRIX_W; x++) P.age[y][x] = 0;
+  }
+}
+
+static void fillRandom() {
+  for (uint8_t y = 0; y < MATRIX_H; y++) {
+    for (uint8_t x = 0; x < MATRIX_W; x++) {
+      if (random(3)) continue;
+      P.grid[y] |= (uint16_t)(1u << x);
+      P.age[y][x] = 2;
+    }
   }
 }
 
@@ -218,10 +229,13 @@ uint8_t frame() {
       P.clearAcc = 0;
     }
     if (input::held(BTN_A)) {
-      P.clearAcc += FRAME_MS;
+      if (P.clearAcc < 60000) P.clearAcc += FRAME_MS;
       if (P.clearAcc >= CLEAR_HOLD_MS && P.clearAcc < CLEAR_HOLD_MS + FRAME_MS) {
         clearBoard();
         sound::sfx(FX_CLEAR);
+      } else if (P.clearAcc >= FILL_HOLD_MS && P.clearAcc < FILL_HOLD_MS + FRAME_MS) {
+        fillRandom();
+        sound::sfx(FX_GLIDER);
       }
     } else {
       P.clearAcc = 0;

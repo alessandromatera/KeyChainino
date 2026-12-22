@@ -24,7 +24,7 @@
  * command at a time: the page waits for that line before the next. Numbers
  * are decimal unless named hex; hex is two digits a byte, either case.
  *
- *   INFO          ok fw=kcusb proto=3 ver=1.0 family=<8 hex> uid=<16 hex> image=<8 hex>
+ *   INFO          ok fw=kcusb proto=3 ver=1.1 family=<8 hex> uid=<16 hex> image=<8 hex>
  *                 boot=<8 hex> saves=16384 items=16 item_max=116 clock=<0|1>
  *                 (family: the UF2 family of the board, board_id.h, as in
  *                 every image's header; image: the image header's sum, the image's fingerprint, or

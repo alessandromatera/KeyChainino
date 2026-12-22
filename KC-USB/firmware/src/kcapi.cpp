@@ -415,7 +415,8 @@ bool remove(uint32_t a, bool keep) {
     if (stockFile) {  // a stock game: its record in the stock saves, its saved state
       if (stockSlot != 0xFF) save::clearScore(stockSlot);
       if (stockTag) save::clearState(stockTag);
-      if (stockItem != 0xFF) save::storeItem(stockItem, nullptr, 0);  // its progress (PALACE's)
+      if (stockItem < ITEMS) save::storeItem(stockItem, nullptr, 0);  // its progress (PALACE's)
+      else if (stockItem != 0xFF) save::clearScore((uint8_t)(stockItem - SAVE_MARK));  // or its mark (LEAP's)
     } else {
       const KeptHead* h;
       uint8_t log = findKept(gid, h);

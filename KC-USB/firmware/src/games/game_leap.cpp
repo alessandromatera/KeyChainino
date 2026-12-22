@@ -4,6 +4,12 @@
  * touch the flag at the end of each level. Three lives; dying restarts you
  * at the last checkpoint.
  *
+ * The level reached is kept (engine::storeMark) as its flag is touched, and
+ * the next round opens on the title with a dot a level: A or the D-pad goes
+ * on from there (three lives, no points yet), B held 2 s starts again from
+ * level 1. Clearing the last level forgets it, and so does clearing the
+ * scores.
+ *
  * Left/Right: run. The walk is slow; hold a direction for half a second
  * and it becomes a run (it is not a button: B + A is the exit).
  * A: jump; the longer it is held, up to a cap (about 4.4 px), the higher.
@@ -45,8 +51,15 @@
 #include "engine.h"
 #include "gfx.h"
 #include "input.h"
+#include "save.h"
 #include "sound.h"
 #include "sys.h"
+
+/* Leap: a runner over a gap, a coin up in the corner */
+static const uint16_t ICON[12] PROGMEM = {
+  0x000, 0x000, 0xC00, 0xC00, 0x030, 0x030,
+  0x078, 0x048, 0x000, 0xF0F, 0xF0F, 0x000
+};
 
 namespace leap {
 
@@ -81,12 +94,13 @@ namespace leap {
 #define DIE_FR 60
 #define CLEAR_FR 90
 #define STATUS_FR 70
+#define NEW_FR 100       // B held on the title: 2 s
 #define SPARK_V 100
 #define SPARK_UP 40
 #define SPARK_CD 8
 #define SPARK_LIFE 110
 
-enum : uint8_t { M_PLAY, M_DYING, M_CLEAR };
+enum : uint8_t { M_PLAY, M_DYING, M_CLEAR, M_TITLE };
 enum : uint8_t { E_NONE, E_WALK, E_HOP, E_SPIKY };
 
 /* ---- the maps ---- */
@@ -212,7 +226,7 @@ struct Pool {
   uint8_t coyote, jumpBuf, invul, sparkCd, statusT;
   uint8_t camLead;            // frames toward the camera's next lead step
   uint8_t camEdge;            // the rightmost screen column the player may stand on (updateCam)
-  uint16_t dieT, clearT, tick, timeLeft;
+  uint16_t dieT, clearT, tick, timeLeft;  // clearT: also how long B is held on the title
   uint16_t mod[MAXW];         // bit y of column x: coin taken / brick broken / stone used
   En en[MAXE];
   Pl pl[MAXP];
@@ -710,6 +724,7 @@ static void levelClear() {
   addScore((uint16_t)((P.timeLeft / 50) * 5));
   P.clearT = 0;
   P.mode = M_CLEAR;
+  engine::storeMark(MARK_LEAP, P.lv + 1 < NLV ? P.lv + 1 : 0);
   P.pvx = 0;
 }
 
@@ -854,11 +869,38 @@ void reset() {
   P.lives = 3;
   P.tick = 0;
   P.powered = false;
-  loadLevel(0);
-  input::pressed(BTN_A | BTN_B);
+  uint16_t kept = engine::loadMark(MARK_LEAP);
+  loadLevel(kept < NLV ? (uint8_t)kept : 0);
+  if (P.lv) {
+    P.mode = M_TITLE;
+    P.clearT = 0;
+  }
+  input::pressed(BTN_ALL);
+}
+
+/* A level is kept: A or the D-pad goes on from it, B held starts again. */
+static void title() {
+  gfx::clear();
+  gfx::drawIconP(ICON, BR_MAX);
+  for (uint8_t i = 0; i <= P.lv; i++) gfx::px((int8_t)(2 * i), 11, BR_LOW);
+  if (input::held(BTN_B) && !input::held(BTN_A)) {
+    P.clearT++;
+    gfx::hline(0, (int8_t)(P.clearT * 11 / NEW_FR), 11, BR_HIGH);
+    if (P.clearT >= NEW_FR) {
+      engine::storeMark(MARK_LEAP, 0);
+      loadLevel(0);
+    }
+    return;
+  }
+  P.clearT = 0;
+  if (input::pressed(BTN_A | BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT)) P.mode = M_PLAY;
 }
 
 uint8_t frame() {
+  if (P.mode == M_TITLE) {
+    title();
+    return GAME_ON;
+  }
   P.tick++;
   bool aP = input::pressed(BTN_A), bP = input::pressed(BTN_B);
   uint8_t res = GAME_ON;
@@ -996,11 +1038,5 @@ int testStartY() { return P.startTy; }
 
 static const char NAME[] PROGMEM = "LEAP";
 static const char LABEL[] PROGMEM = "SCORE ";
-/* Leap: a runner over a gap, a coin up in the corner */
-static const uint16_t ICON[12] PROGMEM = {
-  0x000, 0x000, 0xC00, 0xC00, 0x030, 0x030,
-  0x078, 0x048, 0x000, 0xF0F, 0xF0F, 0x000
-};
-
 extern const GameDef GAME_LEAP = {leap::reset, leap::frame, NAME, LABEL, ICON,
                                   leap::TUNE_INTRO, leap::TUNE_LOSE, leap::TUNE_WIN, 0};

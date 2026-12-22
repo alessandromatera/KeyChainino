@@ -430,7 +430,8 @@ KC_TEST(lantern_signs_point_and_sleep_keeps) {
   boot();
   host::buttonScript = [](uint32_t ms) -> uint8_t {
     return ms > 1000 && ms < 1100 ? BTN_A : ms > 1500 && ms < 2600 ? BTN_LEFT
-           : ms > 100000 && ms < 100500 ? BTN_LEFT | BTN_A : 0;  // the wake, later
+           : ms > 100000 && ms < 100500 ? BTN_LEFT | BTN_A  // the wake, later: in the pause
+           : ms > 103000 && ms < 104500 ? BTN_B | BTN_A : 0;
   };
   host::deadlineMs = 150000;
   int8_t idx = gameIndex("LANTERN");

@@ -9,7 +9,7 @@
 #define KC_VERSION_H
 
 #define KC_VERSION_MAJOR 1
-#define KC_VERSION_MINOR 0
-#define KC_VERSION "1.0"
+#define KC_VERSION_MINOR 1
+#define KC_VERSION "1.1"
 
 #endif

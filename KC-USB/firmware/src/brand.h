@@ -9,11 +9,7 @@
  *              out with twinkles falling further apart (about 0.8 s), so
  *              you see it switching off, not dying
  *   The sounds are jingle_tables.h, generated from docs/jingles.html.
- *   wake()     sleep until Left + A or USB, then hello(). (Until
- *              2026-11-11 it also measured the cell and showed its level;
- *              the measurement lights a matrix line, seen as a flash of
- *              the first column, so it stayed on the BATTERY card
- *              only: battery.h.)
+ *   wake()     sleep until Left + A or USB, then hello()
  *   sleep()    goodbye(), wake()
  *
  * The face is the KeyChainino's own drawing (icons.cpp): a dot over a

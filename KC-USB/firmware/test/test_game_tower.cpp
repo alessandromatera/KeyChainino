@@ -1,7 +1,7 @@
 /*
  * test_game_tower.cpp — TOWER: the row slides and bounces, only A drops
  * it, the overhang is cut (and falls dimly), a perfect drop keeps the
- * width, a miss loses, the top wins, the slide speeds up, the notes play.
+ * width, two in a row give a pixel back, a miss loses, the top wins, the slide speeds up, the notes play.
  */
 #include "tests.h"
 
@@ -146,6 +146,37 @@ KC_TEST(tower_perfect_drops_keep_width_and_win) {
   int ok = 0;
   for (int y = 0; y < 12; y++) ok += tRow(y).n == 6;
   CHECK(ok == 12, "a full-width tower (%d rows)", ok);
+}
+
+/* Two perfect drops in a row give back a pixel cut off before, on the side with more room, up to the first row's six;
+   a drop that isn't perfect starts the count again. */
+KC_TEST(tower_perfect_drops_give_pixels_back) {
+  const GameDef& g = gameNamed("TOWER");
+  for (int side : {0, 6}) {
+    start(g);
+    for (int i = 0; i < 600 && tCur().x0 != side; i++) tFrame(g);
+    tDrop(g);  // three pixels off one side
+    CHECK(tCur().n == 3, "three left (%d)", tCur().n);
+    Box was = tRow(10);
+    tPerfect(g, 2);
+    CHECK(tCur().n == 3 && tRow(9).n == 3, "one perfect drop: still three (%d)", tCur().n);
+    tPerfect(g, 3);
+    Box t = tRow(8);
+    CHECK(tCur().n == 4 && t.n == 4, "the second in a row: four (%d, row %d)", tCur().n, t.n);
+    CHECK(side == 0 ? t.x0 == was.x0 && t.x1 == was.x1 + 1 : t.x0 == was.x0 - 1 && t.x1 == was.x1,
+          "...a pixel on the side with more room (%d..%d over %d..%d)", t.x0, t.x1, was.x0, was.x1);
+    tPerfect(g, 4);  // one perfect
+    for (int i = 0; i < 600; i++) {  // then one that hangs over by a pixel
+      if (abs(tCur().x0 - tRow(tCur().y0 + 1).x0) == 1) break;
+      tFrame(g);
+    }
+    tDrop(g);
+    CHECK(tCur().n == 3, "a pixel cut (%d)", tCur().n);
+    tPerfect(g, 6);
+    CHECK(tCur().n == 3, "the count starts again: one perfect gives nothing (%d)", tCur().n);
+    tPerfect(g, 7);
+    CHECK(tCur().n == 4, "two do (%d)", tCur().n);
+  }
 }
 
 KC_TEST(tower_rows_slide_faster_as_it_climbs) {

@@ -73,6 +73,28 @@ KC_TEST(life_cursor_blinks_distinct_from_cells) {
   CHECK(on && off, "on a live cell it blinks the other way");
 }
 
+KC_TEST(life_a_held_on_fills_the_board) {
+  const GameDef& g = gameNamed("LIFE");
+  int least = 144, most = 0;
+  for (uint32_t seed = 1; seed <= 20; seed++) {
+    start(g, seed);
+    thumb = BTN_A;
+    run(g, 1200);
+    CHECK(lPop() == 0, "first it clears (%d)", lPop());
+    run(g, 500);
+    int n = lPop();
+    if (n < least) least = n;
+    if (n > most) most = n;
+    run(g, 70000);  // still held: nothing more
+    CHECK(lPop() == n && !life::testRunning(), "one fill a hold, and it waits for B (%d -> %d)", n, lPop());
+    thumb = 0;
+    run(g, 100);
+    tap(g, BTN_B, 60, 40);
+    CHECK(life::testRunning(), "B runs it");
+  }
+  CHECK(least >= 25 && most <= 72 && least != most, "about a third of the 144 cells (%d..%d)", least, most);
+}
+
 KC_TEST(life_a_toggles_cells_when_paused) {
   const GameDef& g = gameNamed("LIFE");
   start(g);

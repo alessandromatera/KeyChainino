@@ -396,12 +396,17 @@ uint8_t stepOf(uint8_t volume) {
 
 uint8_t volumeOfStep(uint8_t step) { return pgm_read_byte(&STEP_VOLUME[step < VOL_STEPS ? step : VOL_STEPS - 1]); }
 
-void music(const uint8_t* tune) {
+/* The music channel from the start of a tune: its bytes, or (text) a text melody's characters. */
+static void startTune(const uint8_t* p, bool text) {
   hw::irqOff();
 #if KC_API
-  mText = false;
+  mText = text;
+  mOctave = 6;
+  mBpm = 240;
+#else
+  (void)text;
 #endif
-  mP = tune;
+  mP = p;
   mOn = true;
   mHeld = false;
   mLeft = mGate = 0;
@@ -412,22 +417,9 @@ void music(const uint8_t* tune) {
   hw::irqOn();
 }
 
+void music(const uint8_t* tune) { startTune(tune, false); }
 #if KC_API
-void melody(const char* text) {
-  hw::irqOff();
-  mText = true;
-  mOctave = 6;
-  mBpm = 240;
-  mP = (const uint8_t*)text;
-  mOn = true;
-  mHeld = false;
-  mLeft = mGate = 0;
-  mTempo = 60;
-  mGapMs = 12;
-  musicNext();
-  kick();
-  hw::irqOn();
-}
+void melody(const char* text) { startTune((const uint8_t*)text, true); }
 #endif
 
 void pauseMusic(bool on) {
@@ -524,8 +516,7 @@ void tone(uint16_t hz, uint8_t ms) {
   hw::irqOn();
 }
 
-void hold(uint8_t pitch) {
-  uint32_t h = halfOf(pitch);
+static void holdHalf(uint32_t h) {
   if (h > 0xFFFF) h = 0xFFFF;
   if (h == hHalf) return;  // the same note again: nothing to do (and no click)
   hw::irqOff();
@@ -534,16 +525,9 @@ void hold(uint8_t pitch) {
   hw::irqOn();
 }
 
+void hold(uint8_t pitch) { holdHalf(halfOf(pitch)); }
 #if KC_API
-void holdHz(uint16_t hz) {
-  uint32_t h = HALF_HZ / (hz ? hz : 1);
-  if (h > 0xFFFF) h = 0xFFFF;
-  if (h == hHalf) return;
-  hw::irqOff();
-  hHalf = (uint16_t)h;
-  kick();
-  hw::irqOn();
-}
+void holdHz(uint16_t hz) { holdHalf(HALF_HZ / (hz ? hz : 1)); }
 #endif
 
 void release() {

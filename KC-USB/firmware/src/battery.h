@@ -2,12 +2,9 @@
  * battery.h — the CR2032, watched; a warning and nothing more.
  *
  * Nothing here ever switches the board off, keeps it from starting or
- * changes what it does. The chip's own
- * voltage monitor is off (hw::init()). The settings' BATTERY card and its
- * load test (12 LEDs lit to read the cell's dip) were taken out the same
- * day: archive/battery-card-2026-11-15/.
+ * changes what it does. The chip's own voltage monitor is off (hw::init()).
  *
- * What is left: input::poll() calls watch(), which reads the chip's supply
+ * input::poll() calls watch(), which reads the chip's supply
  * every BATT_WATCH_MS as the scan runs (no test load, nothing to see) and
  * keeps the lowest reading since the wake (watchReset()). If it went under
  * BATT_LOW_SEEN_MV, the goodbye ends with an empty battery blinking twice

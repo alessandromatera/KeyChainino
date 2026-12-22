@@ -9,10 +9,10 @@ let hist = [], nextHop = 0;
 export function setup() { hist = []; nextHop = 0; }
 const rotR = (m, k) => { k = ((k % W) + W) % W; return ((m << k) | (m >> (W - k))) & 0xfff; };
 function snapshot(h) {
-  const p = h.pool(0, 54);
+  const p = h.pool(0, 57);
   const lane = [], acc = [];
   for (let r = 0; r < 12; r++) { lane.push(p[2 * r] | (p[2 * r + 1] << 8)); acc.push(p[24 + 2 * r] | (p[25 + 2 * r] << 8)); }
-  return { t: h.t, lane, acc, fx: p[48], fy: p[49], bays: p[52], phase: p[53] };
+  return { t: h.t, lane, acc, fx: p[48], fy: p[49], bays: p[52], phase: p[53], level: p[56] };
 }
 export default function (v, h) {
   hist.push(snapshot(h));
@@ -27,7 +27,7 @@ export default function (v, h) {
   for (let y = 0; y < 12; y++) for (let x = 0; x < W; x++) if (own[y][x] === 4) { fx = x; fy = y; }
   if (fx < 0) return [];
   const filled = [0, 1, 2, 3].filter((i) => (S.bays >> i) & 1).length;
-  const per = (r) => Math.floor(Math.ceil(LANE_MS[r] * (100 - 8 * filled) / 100 / 20) * 20);
+  const per = (r) => Math.floor(Math.ceil(LANE_MS[r] * Math.max(50, 100 - 12 * S.level - 8 * filled) / 100 / 20) * 20);
   /* lane r's mask at time t: the steps it takes from S.t on (each when its accumulator fills) */
   const steps = (r, t) => { const p = per(r); return Math.max(0, Math.floor((t - S.t + S.acc[r]) / p)); };
   const maskAt = (r, t) => { const k = steps(r, t); return (r & 1) ? rotR(S.lane[r], -k) : rotR(S.lane[r], k); };

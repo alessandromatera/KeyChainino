@@ -1,18 +1,21 @@
 /*
- * ALARM — the daily alarm's time and switch (group 4, 2026-11-13). A tool
+ * ALARM — the alarm's time, its days and its switch (group 4, 2026-11-13). A tool
  * card: scoreless and patient, a UI over timers.h's alarm, whose settings live
  * there (kept in flash, they stay through a cell change; the alarm needs the
  * clock set). It rings by itself, in any card and asleep; this card only shows
  * and changes it. The board may sleep as usual; the scheduler wakes it to ring.
  *
  *  The alarm time as HH over MM (ring::drawTime's places, 24 h, two digits) at
- *  BR_HIGH; the chosen field (hour or minute) blinks (3 Hz, BR_HIGH and off).
- *  Row 11: ON a full bar (12 pixels) at BR_HIGH, OFF a dotted one (every other
+ *  BR_HIGH; the chosen field (hour, minute, or the days: row 11) blinks (3 Hz,
+ *  its light and off). Row 11: every day the whole row, Monday to Friday only its
+ *  first 8 pixels; ON a solid bar at BR_HIGH, OFF a dotted one (every other
  *  pixel) at BR_LOW. While a snooze is pending, two pixels blink at the top right
  *  (column 11, rows 0-1).
- *  Left / Right  choose the field, hour or minute.
+ *  Left / Right  the field before, the one after (hour, minute, days). On the
+ *                days, "EVERY DAY" or "MON TO FRI" scrolls.
  *  Up / Down     change it, repeating when held, wrapping; hours by 1, minutes
- *                by 1, and by 5 once the button has been held 1.5 s.
+ *                by 1, and by 5 once the button has been held 1.5 s. The days:
+ *                every day, or Monday to Friday (a press each, and it scrolls).
  *  A (tap)       on / off: "ALARM ON" / "ALARM OFF" scrolls, a chime / a tick. With
  *                the clock not set, switching on is refused: a low buzz and "SET THE
  *                CLOCK FIRST", still off.
@@ -53,12 +56,13 @@ namespace alarmcard {
 
 #define BLINK_HALF 8
 #define FAST_MS 1500   // held this long: minutes go by 5
+#define WEEK_PX 8      // row 11's length for Monday to Friday
 
 const uint8_t TUNE_INTRO[] PROGMEM = {
     TEMPO(60), GAP(8), NT(G6, 1), NT(E7, 1), NT(G6, 1), NT(E7, 1), NT(G6, 1), NT(E7, 4), TUNE_END};
 
 struct Pool {
-  uint8_t field;  // 0 hour, 1 minute
+  uint8_t field;  // 0 hour, 1 minute, 2 the days
   uint8_t blink;
   ToolIn t;
   Say s;
@@ -77,6 +81,8 @@ static const char W_FIRST[] PROGMEM = "SET THE CLOCK FIRST";
 static const char W_CLOCK[] PROGMEM = "SET THE CLOCK";
 static const char W_SNOOZE[] PROGMEM = "SNOOZE OFF";
 static const char W_IN[] PROGMEM = "IN ";
+static const char W_DAILY[] PROGMEM = "EVERY DAY";
+static const char W_WEEK[] PROGMEM = "MON TO FRI";
 
 /* The card's way out (engine::onLeave): writes the settings, if they differ from flash. */
 static void leave() { timers::save(); }
@@ -94,6 +100,16 @@ static void change(int8_t dir, uint8_t by) {
   timers::setSettings(s);
   P.blink = 0;
   sound::tone(3200, 6);
+}
+
+static void sayDays() { P.s.say((timers::settings().flags & TS_WEEKDAYS) ? W_WEEK : W_DAILY); }
+
+static void changeDays() {
+  timers::Settings s = timers::settings();
+  s.flags ^= TS_WEEKDAYS;
+  timers::setSettings(s);
+  sound::tone(3200, 6);
+  sayDays();
 }
 
 static void toggle() {
@@ -139,9 +155,13 @@ uint8_t frame() {
   t.read();
   if (P.s.on && t.pr) P.s.stop();
   if (t.pr & (BTN_LEFT | BTN_RIGHT)) {
-    P.field = (t.pr & BTN_RIGHT) ? 1 : 0;
+    uint8_t to = P.field;
+    if (t.pr & BTN_RIGHT) to = (uint8_t)(to < 2 ? to + 1 : 2);
+    else if (to) to--;
+    if (to != P.field) sound::tone(2400, 20);
+    P.field = to;
     P.blink = 0;
-    sound::tone(2400, 20);
+    if (to == 2) sayDays();
   }
   if ((t.pr & BTN_DOWN) && timers::snoozing()) {  // this press ends the snooze, and is not a step
     timers::Settings s = timers::settings(), off = s;
@@ -150,6 +170,8 @@ uint8_t frame() {
     timers::setSettings(s);
     P.s.say(W_SNOOZE);
     sound::tone(1800, 40);
+  } else if (P.field == 2) {
+    if (t.pr & (BTN_UP | BTN_DOWN)) changeDays();
   } else {
     uint8_t by = (P.field == 1 && (input::heldMs(BTN_UP) >= FAST_MS || input::heldMs(BTN_DOWN) >= FAST_MS)) ? 5 : 1;
     if (t.rep & BTN_UP) change(1, by);
@@ -163,8 +185,10 @@ uint8_t frame() {
   P.blink = (uint8_t)((P.blink + 1) % (2 * BLINK_HALF));
   bool on = P.blink < BLINK_HALF;
   toolNums(s.alarmHour, s.alarmMin, (P.field != 0 || on) ? BR_HIGH : 0, (P.field != 1 || on) ? BR_HIGH : 0);
-  if (s.alarmOn) gfx::hline(0, 11, 11, BR_HIGH);
-  else for (uint8_t x = 0; x < MATRIX_W; x += 2) gfx::px((int8_t)x, 11, BR_LOW);
+  if (P.field != 2 || on) {
+    uint8_t n = (s.flags & TS_WEEKDAYS) ? WEEK_PX : MATRIX_W;
+    for (uint8_t x = 0; x < n; x = (uint8_t)(x + (s.alarmOn ? 1 : 2))) gfx::px((int8_t)x, 11, s.alarmOn ? BR_HIGH : BR_LOW);
+  }
   if (timers::snoozing() && on) {
     gfx::px(11, 0, BR_HIGH);
     gfx::px(11, 1, BR_HIGH);

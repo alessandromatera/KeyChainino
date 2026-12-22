@@ -144,7 +144,7 @@ uint64_t tickOffset;
 
 /* An exception (a bad address, a bad instruction, a stray ecall): note its
    cause and where (keep.h) and wait for the watchdog, which restarts the
-   board to the menu; the BATTERY card then says what it was. Without these,
+   board to the menu; the VERSION setting then says what it was. Without these,
    start.S's weak names are a loop that notes nothing. In RAM: it mustn't
    depend on the flash. */
 __attribute__((section(".highcode"), noinline, noreturn)) static void faultNote() {

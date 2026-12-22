@@ -22,7 +22,7 @@
   exit (then it closes like an iris); let go
   before that and the game is paused (dimmed, a pause mark), any press
   resumes; left alone, a pause sleeps and Left + A wakes it back into
-  it. On USB an untouched game goes back to the menu, not to sleep (a
+  it, and a game left alone pauses by itself first. On USB an untouched game goes back to the menu, not to sleep (a
   paused one waits). The sleep time runs from the last touch.
   On the cell the menu sleeps 15 s after the last touch (SLEEP changes it;
   a round waits 60 s), dims to half after 5 s, and a wake with no press

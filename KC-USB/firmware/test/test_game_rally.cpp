@@ -376,3 +376,41 @@ KC_TEST(rally_a_race_must_be_placed_in) {
     }
   }
 }
+
+/* The place that blinks after the finish is the one at the line: until firmware 1.1 it was worked out again every
+   frame, so a 1st turned into a 2nd as the rivals went past the coasting car. Read from the picture. */
+KC_TEST(rally_the_place_shown_is_the_one_at_the_line) {
+  uint8_t digits[10][15];
+  for (int d = 0; d < 10; d++) {
+    gfx::clear();
+    gfx::digit(5, 3, (uint8_t)d, BR_MAX);
+    for (int i = 0; i < 15; i++) digits[d][i] = gfx::get((int8_t)(5 + i % 3), (int8_t)(3 + i / 3));
+  }
+  for (int ahead : {0, 1, 3}) {
+    const GameDef& g = racing();
+    testSetRow(12 * testCpEvery() - 2);
+    testSetSpeed(testTop());
+    for (int i = 0; i < testRivals(); i++)
+      testPlaceRival(i, i < ahead ? 40 : -3 - 3 * i, 0, i < ahead ? testTop() : testTop() * 9 / 10);
+    thumb = BTN_A;
+    for (int f = 0; f < 60 && testPhase() == P_RUN; f++) run(g, FR);
+    thumb = 0;
+    int phase = testPhase(), shown = 0, wrong = 0, passed = 0;
+    CHECK(phase == (ahead < 3 ? P_FINISH : P_DNQ), "%d ahead at the line (phase %d)", ahead, phase);
+    for (int f = 0; f < 160 && run(g, FR) == GAME_ON && testPhase() == phase; f++) {
+      if (testRank() != ahead + 1) passed++;
+      if (gfx::get(4, 2) || gfx::get(8, 8)) continue;  // the digit's box is dark round it
+      for (int d = 0; d < 10; d++) {
+        int same = 0;
+        for (int i = 0; i < 15; i++) same += gfx::get((int8_t)(5 + i % 3), (int8_t)(3 + i / 3)) == digits[d][i];
+        if (same == 15) {
+          shown++;
+          if (d != ahead + 1) wrong++;
+        }
+      }
+    }
+    CHECK(shown > 30, "the place blinks (%d frames)", shown);
+    CHECK(ahead == 1 || passed > 0, "a rival went past after the line (%d frames)", passed);
+    CHECK(!wrong, "%d ahead at the line: another place shown in %d frames of %d", ahead, wrong, shown);
+  }
+}

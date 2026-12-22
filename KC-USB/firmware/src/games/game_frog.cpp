@@ -2,12 +2,17 @@
  * FROG — the D-pad hops the frog one cell that way (one hop per press;
  * holding doesn't repeat). Cross four lanes of traffic, rest on the
  * median, ride the logs over five lanes of river and hop into one of the
- * four bays along the top. Fill all four bays to win; three lives.
+ * four bays along the top. All four bays filled: they open again and the
+ * lanes start quicker than the last time. Three lives; no last crossing.
  *
  * A car on your cell squashes you, open water drowns you, and a log that
  * carries you off the edge sweeps you away. A bay can be used once, and
  * the top wall between the bays is solid (the hop is refused).
- * Each bay filled speeds up all the lanes.
+ * Each bay filled speeds up all the lanes (lanePct()).
+ *
+ * Score: a point for each new row on the way to a bay, ten for the bay. A
+ * row counts once a bay: a lost life doesn't make it new again, so dying
+ * never pays (it did: a round won with two lives lost beat a perfect one).
  *
  * Levels: the frog BR_MAX; cars BR_HIGH; logs BR_MID; the water and the
  * road dark; the wall along the top, the median and the start BR_LOW (the
@@ -37,7 +42,11 @@ namespace frog {
 #define MEDIAN_ROW 6
 #define N_BAYS 4
 #define LIVES 3
-#define SPEEDUP_PCT 8  // each bay filled: lanes 8 % quicker
+#define SPEEDUP_PCT 8   // each bay filled: the lanes' steps 8 % shorter
+#define LEVEL_PCT 12    // each four bays: the next four start 12 % shorter than these did (a breather, then quicker)
+#define MIN_PCT 50      // never shorter than half
+#define HOME_MS 700     // in the bay before the next frog
+#define CLEAR_MS 1500   // the four bays blink before they open again
 
 /* The bays' columns. */
 static const uint8_t BAY_X[N_BAYS] PROGMEM = {1, 4, 7, 10};
@@ -80,7 +89,8 @@ struct Pool {
   uint16_t lane[MATRIX_H], laneAcc[MATRIX_H];
   int8_t frogX, frogY, bestRow;
   uint8_t lives, bays, phase;  // bays: bit i = bay i is filled
-  uint16_t phaseMs, blinkMs;
+  uint16_t phaseMs;
+  uint8_t level;  // how many times the four bays were filled
 };
 GAME_POOL(Pool);
 
@@ -89,7 +99,14 @@ static inline bool cellSet(int8_t x, int8_t y) {
 }
 static inline bool isRiver(int8_t y) { return y >= 1 && y <= 5; }
 static inline bool isRoad(int8_t y) { return y >= 7 && y <= 10; }
+static inline bool allHome() { return P.bays == (1 << N_BAYS) - 1; }
 static inline uint8_t bayX(uint8_t i) { return pgm_read_byte(&BAY_X[i]); }
+
+/* The lanes' step now, in % of LANE_MS. */
+static uint8_t lanePct() {
+  uint16_t cut = (uint16_t)(LEVEL_PCT * P.level + SPEEDUP_PCT * __builtin_popcount(P.bays));
+  return cut > 100 - MIN_PCT ? MIN_PCT : (uint8_t)(100 - cut);
+}
 
 /* Is the frog's cell deadly? 0 = no, 1 = a car, 2 = water. */
 static uint8_t hazard() {
@@ -107,7 +124,6 @@ static void die(uint8_t how) {
 static void spawn() {
   P.frogX = START_X;
   P.frogY = START_ROW;
-  P.bestRow = START_ROW;
   P.phase = P_PLAY;
 }
 
@@ -116,7 +132,8 @@ static void draw() {
   gfx::hline(0, 11, 0, BR_LOW);  // the banks: the wall, the median, the start
   gfx::hline(0, 11, MEDIAN_ROW, BR_LOW);
   gfx::hline(0, 11, START_ROW, BR_LOW);
-  for (uint8_t i = 0; i < N_BAYS; i++) gfx::px(bayX(i), 0, (P.bays >> i) & 1 ? BR_BRIGHT : BR_OFF);
+  bool dark = allHome() && ((P.phaseMs / 150) & 1);  // the four filled: they blink
+  for (uint8_t i = 0; i < N_BAYS; i++) gfx::px(bayX(i), 0, ((P.bays >> i) & 1) && !dark ? BR_BRIGHT : BR_OFF);
   for (uint8_t r = 1; r < START_ROW; r++) {
     if (r == MEDIAN_ROW) continue;
     uint8_t lv = isRiver(r) ? BR_MID : BR_HIGH;
@@ -136,7 +153,9 @@ void reset() {
   }
   P.lives = LIVES;
   P.bays = 0;
-  P.phaseMs = P.blinkMs = 0;
+  P.bestRow = START_ROW;
+  P.level = 0;
+  P.phaseMs = 0;
   spawn();
   draw();
 }
@@ -158,8 +177,7 @@ static void hop(int8_t h) {
         engine::score += 10;
         P.phase = P_HOME;
         P.phaseMs = 0;
-        if (P.bays == (1 << N_BAYS) - 1) return;  // frame() sees the last bay
-        sound::music(TUNE_HOME);
+        sound::music(allHome() ? TUNE_WIN : TUNE_HOME);
         return;
       }
     }
@@ -196,7 +214,6 @@ static void shiftLane(uint8_t r) {
 }
 
 uint8_t frame() {
-  P.blinkMs += FRAME_MS;
   int8_t h = input::heading();
 
   if (P.phase == P_DEAD) {
@@ -212,30 +229,27 @@ uint8_t frame() {
     return GAME_ON;
   }
   if (P.phase == P_HOME) {
-    if (P.bays == (1 << N_BAYS) - 1) {
-      draw();
-      return GAME_WIN;
-    }
     P.phaseMs += FRAME_MS;
-    if (P.phaseMs >= 700) spawn();
+    if (P.phaseMs >= (allHome() ? CLEAR_MS : HOME_MS)) {
+      if (allHome()) {  // the bays open again, the lanes quicker
+        P.bays = 0;
+        if (P.level < 255) P.level++;
+      }
+      P.bestRow = START_ROW;  // the way to the next bay: its rows count again
+      spawn();
+    }
     draw();
     return GAME_ON;
   }
 
-  if (h >= 0) {
-    hop(h);
-    if (P.phase == P_HOME && P.bays == (1 << N_BAYS) - 1) {
-      draw();
-      return GAME_WIN;
-    }
-  }
+  if (h >= 0) hop(h);
 
-  uint8_t filled = __builtin_popcount(P.bays);
+  uint8_t pct = lanePct();
   for (uint8_t r = 1; r < START_ROW && P.phase == P_PLAY; r++) {
     uint16_t ms = pgm_read_word(&LANE_MS[r]);
     if (!ms) continue;
     P.laneAcc[r] += FRAME_MS;
-    if (P.laneAcc[r] >= (uint32_t)ms * (100 - SPEEDUP_PCT * filled) / 100) {
+    if (P.laneAcc[r] >= (uint32_t)ms * pct / 100) {
       P.laneAcc[r] = 0;
       shiftLane(r);
     }
@@ -259,4 +273,4 @@ static const uint16_t ICON[12] PROGMEM = {
 };
 
 extern const GameDef GAME_FROG = {frog::reset, frog::frame, NAME, LABEL, ICON,
-                                  frog::TUNE_INTRO, frog::TUNE_LOSE, frog::TUNE_WIN, 0};
+                                  frog::TUNE_INTRO, frog::TUNE_LOSE, NULL, 0};

@@ -16,15 +16,20 @@ static uint64_t snoozeAt;  // of a snooze's ring, 0 = none
 static uint8_t alarmMisses;
 static uint64_t timerAt;
 static uint8_t timerMisses;
+static uint64_t watchAt;   // the stopwatch: the monotonic ms its count starts from, 0 = stopped
+static uint32_t watchHad;  // what it had counted when it stopped
 
 static void sanitize(Settings& s) {
   if (s.alarmOn > 1) s.alarmOn = 0;
   if (s.alarmHour > 23) s.alarmHour = 0;
   if (s.alarmMin > 59) s.alarmMin = 0;
-  s.flags &= TS_SHOW_AT_WAKE;
+  s.flags &= TS_SHOW_AT_WAKE | TS_WEEKDAYS;
 }
 
-/* The next alarmHour:alarmMin after the wall clock's now, as monotonic ms. */
+/* Saturday or Sunday (day 0, 2000-01-01, was a Saturday). */
+static bool weekend(uint32_t t) { return (t / 86400 + 5) % 7 >= 5; }
+
+/* The next alarmHour:alarmMin after the wall clock's now (on a weekday, with TS_WEEKDAYS), as monotonic ms. */
 static void armAlarm() {
   alarmAt = 0;
   if (!cfg.alarmOn || !wall::isSet()) return;
@@ -32,6 +37,7 @@ static void armAlarm() {
   uint32_t t = (uint32_t)(w / 1000);
   uint32_t at = t - t % 86400 + cfg.alarmHour * 3600UL + cfg.alarmMin * 60UL;
   if ((uint64_t)at * 1000 <= w) at += 86400;
+  while ((cfg.flags & TS_WEEKDAYS) && weekend(at)) at += 86400;
   alarmAt = m + ((uint64_t)at * 1000 - w);
 }
 
@@ -43,6 +49,8 @@ void begin() {
   cfg.trim = wall::trim();
   alarmAt = snoozeAt = timerAt = 0;
   alarmMisses = timerMisses = 0;
+  watchReset();
+  armAlarm();  // a restart that kept the clock (wall::begin(): the page's RESTART, an update, the watchdog)
 }
 
 static uint64_t lookAt;  // due(): ticks() of the next look
@@ -109,7 +117,36 @@ uint32_t timerLeftMs() {
   return timerAt > now ? (uint32_t)(timerAt - now) : 0;
 }
 
-bool needTime() { return wall::isSet() || alarmAt || snoozeAt || timerAt; }
+void watchReset() {
+  watchAt = 0;
+  watchHad = 0;
+}
+
+uint32_t watchMs() {
+  if (!watchAt) return watchHad;
+  uint64_t now = wall::monoMs(), ms = now > watchAt ? now - watchAt : 0;
+  if (ms < WATCH_MAX_MS) return (uint32_t)ms;
+  watchAt = 0;  // full: it stops by itself
+  return watchHad = WATCH_MAX_MS;
+}
+
+bool watchRunning() {
+  watchMs();  // stopped if it is full
+  return watchAt != 0;
+}
+
+void watchGo(uint16_t agoMs) {
+  uint32_t ms = watchMs();
+  if (watchAt) {
+    watchAt = 0;
+    watchHad = ms > agoMs ? ms - agoMs : 0;
+  } else if (ms < WATCH_MAX_MS) {
+    uint64_t back = (uint64_t)ms + agoMs, now = wall::monoMs();
+    watchAt = now > back ? now - back : 1;
+  }
+}
+
+bool needTime() { return wall::isSet() || alarmAt || snoozeAt || timerAt || watchRunning(); }
 
 static bool reached(uint64_t at, uint64_t now) { return at && at <= now; }
 

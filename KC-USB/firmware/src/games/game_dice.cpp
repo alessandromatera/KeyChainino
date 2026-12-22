@@ -1,10 +1,16 @@
 /*
  * DICE — a tool. A rolls: the dice tumble, slow down and land with a
- * click. Up / Down choose 1 to 4 dice; Left / Right choose the kind: d6
- * (pips), a coin (heads = a filled disc, tails = a ring) or a d20 (shown
- * with the 3x5 digits). B holds the shown result: the lamp on the bottom
+ * click. Up / Down choose 1 to 4 dice; Left / Right choose the kind: d4,
+ * d6 (pips), d8, d10, d12, d20, d100 (1 to 100; two at most: three digits
+ * fill a row) or a coin (heads = a filled disc, tails = a ring). The others
+ * are shown with the 3x5 digits; a new kind shows its name for a moment, a D
+ * over its number. B holds the shown result: the lamp on the bottom
  * row lights and the next roll tumbles and lands on the same values; B
  * again lets go. Changing the kind lets go and throws new values.
+ *
+ * The total of two dice or more (not the coins): two d6 leave room for it, so
+ * it stands under them, below a line; the others and their total, below the
+ * same line, take turns on the screen once they have landed.
  *
  * Levels: pips and digits BR_HIGH (BR_MID to tell touching digits apart), the die outlines BR_LOW,
  * the hold lamp BR_MAX. With several dice the pips are 1 pixel in a 5x5
@@ -21,8 +27,12 @@ namespace dice {
 
 #define ROLL_STEPS 11
 #define MAX_DICE 4
+#define NAME_FRAMES 40   // a new kind's name: 0.8 s
+#define SHOW_FRAMES 75   // landed: the dice 1.5 s...
+#define TOTAL_FRAMES 50  // ...their total 1 s, and again
 
-enum Kind : uint8_t { K_D6, K_COIN, K_D20, K_COUNT };
+enum Kind : uint8_t { K_D4, K_D6, K_D8, K_D10, K_D12, K_D20, K_D100, K_COIN, K_COUNT };
+static const uint8_t SIDES[K_COUNT] PROGMEM = {4, 6, 8, 10, 12, 20, 100, 2};
 
 /* ---- sound ---- */
 const uint8_t TUNE_INTRO[] PROGMEM = {
@@ -52,26 +62,28 @@ struct Pool {
   uint8_t kind;
   uint8_t count;
   bool held;
-  uint8_t val[MAX_DICE];  // shown: d6 1..6, coin 0 tails / 1 heads, d20 1..20
+  uint8_t val[MAX_DICE];  // shown: 1..sides, a coin 0 tails / 1 heads
   uint8_t fin[MAX_DICE];  // where the roll lands
   bool rolling;
   uint8_t rollStep;
+  uint8_t nameLeft;  // frames of the kind's name still to show
+  uint8_t turn;      // frames since they landed, round SHOW_FRAMES + TOTAL_FRAMES
   uint16_t stepAcc;
 };
 GAME_POOL(Pool);
 
 static uint8_t randomValue() {
-  switch (P.kind) {
-    case K_D6: return (uint8_t)(1 + random(6));
-    case K_COIN: return (uint8_t)random(2);
-    default: return (uint8_t)(1 + random(20));
-  }
+  return (uint8_t)(random(pgm_read_byte(&SIDES[P.kind])) + (P.kind != K_COIN));
 }
+
+static uint8_t mostDice() { return P.kind == K_D100 ? 2 : MAX_DICE; }
 
 static void startRoll() {
   P.rolling = true;
   P.rollStep = 0;
   P.stepAcc = 0;
+  P.nameLeft = 0;
+  P.turn = 0;
   for (uint8_t i = 0; i < P.count; i++) P.fin[i] = P.held ? P.val[i] : randomValue();
 }
 
@@ -89,7 +101,7 @@ void reset() {
    big single die. */
 static void place(uint8_t i, uint8_t n, int8_t& ox, int8_t& oy) {
   if (n == 1) { ox = 0; oy = 0; return; }
-  if (n == 2) { ox = (int8_t)(i * 6); oy = 3; return; }
+  if (n == 2) { ox = (int8_t)(i * 6); oy = P.kind == K_D6 ? 0 : 3; return; }  // two d6: the total under them
   if (n == 3 && i == 2) { ox = 3; oy = 6; return; }
   ox = (int8_t)((i & 1) * 6);
   oy = (int8_t)((i >> 1) * 6);
@@ -127,12 +139,15 @@ static void drawCoin(uint8_t i, uint8_t v) {
   }
 }
 
-static void drawD20(uint8_t i, uint8_t v) {
+/* A number in the middle of the row of digits that starts at y. */
+static void drawNumber(int8_t y, uint16_t v) { gfx::number(v >= 100 ? 11 : v >= 10 ? 9 : 7, y, v, BR_HIGH); }
+
+static void drawDigits(uint8_t i, uint8_t v) {
   if (P.count == 1) {
-    gfx::rect(0, 0, 12, 12, BR_LOW);
-    gfx::number(v >= 10 ? 9 : 7, 3, v, BR_HIGH);
+    if (v < 100) gfx::rect(0, 0, 12, 12, BR_LOW);  // 100 needs the whole row
+    drawNumber(3, v);
   } else if (P.count == 2) {
-    gfx::number(v >= 10 ? 9 : 7, (int8_t)(i * 6), v, BR_HIGH);
+    drawNumber((int8_t)(i * 6), v);
   } else {  // 6-wide cells: two digits touch, so alternate the levels
     int8_t ox, oy;
     place(i, P.count, ox, oy);
@@ -146,13 +161,43 @@ static void drawD20(uint8_t i, uint8_t v) {
   }
 }
 
+static uint16_t total() {
+  uint16_t t = 0;
+  for (uint8_t i = 0; i < P.count; i++) t = (uint16_t)(t + P.val[i]);
+  return t;
+}
+
+/* The kind's name: a D over its number. */
+static void drawName() {
+  gfx::vline(4, 0, 4, BR_HIGH);
+  gfx::vline(6, 1, 3, BR_HIGH);
+  gfx::px(5, 0, BR_HIGH);
+  gfx::px(5, 4, BR_HIGH);
+  drawNumber(6, pgm_read_byte(&SIDES[P.kind]));
+}
+
 static void draw() {
   gfx::clear();
-  for (uint8_t i = 0; i < P.count; i++) {
-    switch (P.kind) {
-      case K_D6: drawD6(i, P.val[i]); break;
-      case K_COIN: drawCoin(i, P.val[i]); break;
-      default: drawD20(i, P.val[i]); break;
+  if (P.nameLeft) {
+    drawName();
+    return;
+  }
+  bool sum = !P.rolling && P.count > 1 && P.kind != K_COIN;
+  bool under = P.kind == K_D6 && P.count == 2;
+  if (sum && !under && P.turn >= SHOW_FRAMES) {
+    gfx::hline(2, 9, 1, BR_LOW);
+    drawNumber(3, total());
+  } else {
+    for (uint8_t i = 0; i < P.count; i++) {
+      switch (P.kind) {
+        case K_D6: drawD6(i, P.val[i]); break;
+        case K_COIN: drawCoin(i, P.val[i]); break;
+        default: drawDigits(i, P.val[i]); break;
+      }
+    }
+    if (sum && under) {
+      gfx::hline(0, 11, 5, BR_LOW);
+      drawNumber(6, total());
     }
   }
   if (P.held) gfx::hline(2, 9, 11, BR_MAX);
@@ -174,6 +219,7 @@ uint8_t frame() {
       if (P.rollStep >= ROLL_STEPS) {
         for (uint8_t i = 0; i < P.count; i++) P.val[i] = P.fin[i];
         P.rolling = false;
+        P.turn = 0;
         sound::sfx(FX_LAND);
       } else {
         for (uint8_t i = 0; i < P.count; i++) {
@@ -187,6 +233,8 @@ uint8_t frame() {
       }
     }
   } else {
+    if (P.nameLeft) P.nameLeft--;
+    else P.turn = (uint8_t)((P.turn + 1) % (SHOW_FRAMES + TOTAL_FRAMES));
     bool pa = input::pressed(BTN_A), pb = input::pressed(BTN_B);
     bool pu = input::pressed(BTN_UP), pd = input::pressed(BTN_DOWN);
     bool pl = input::pressed(BTN_LEFT), pr = input::pressed(BTN_RIGHT);
@@ -196,16 +244,21 @@ uint8_t frame() {
     } else if (pb) {
       P.held = !P.held;
       sound::sfx(P.held ? FX_HOLD : FX_FREE);
-    } else if (pu && P.count < MAX_DICE) {
+    } else if (pu && P.count < mostDice()) {
       P.count++;
+      P.nameLeft = P.turn = 0;
       sound::sfx(FX_TICK);
     } else if (pd && P.count > 1) {
       P.count--;
+      P.nameLeft = P.turn = 0;
       sound::sfx(FX_TICK);
     } else if (pl || pr) {
       P.kind = (uint8_t)((P.kind + (pr ? 1 : K_COUNT - 1)) % K_COUNT);
       P.held = false;
+      if (P.count > mostDice()) P.count = mostDice();
       newValues(0);
+      P.nameLeft = P.kind == K_COIN ? 0 : NAME_FRAMES;
+      P.turn = 0;
       sound::sfx(FX_TICK);
     }
   }

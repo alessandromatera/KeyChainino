@@ -439,9 +439,6 @@ static void info() {
 
 static void games() {
   uint8_t n = engine::numGames();
-#if KC_API
-  const uint8_t kcFrom = (uint8_t)(n - kc::count());  // the library's games come last (registry.cpp)
-#endif
   for (uint8_t i = 0; i < n; i++) {
     const GameDef& g = engine::game(i);
     uint8_t slot = engine::saveSlot(i);
@@ -452,11 +449,7 @@ static void games() {
     put(' ');
     putHex(g.flags, 2);
     put(' ');
-#if KC_API
-    putNum((g.flags & GF_KC) ? kc::record((uint8_t)(i - kcFrom)) : save::hiScore(slot));  // a game file keeps its own (kcapi.h)
-#else
-    putNum(save::hiScore(slot));
-#endif
+    putNum(engine::recordOf(i));
     put(' ');
 #if KC_API
     const char* name = engine::gameName(i);

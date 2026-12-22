@@ -24,7 +24,10 @@ export default function (v, h) {
   const dir = Math.sign(b[1] - track[track.length - 2][1]);
   if (!dir) return [];
   const gaps = track.slice(1).map((e, i) => e[0] - track[i][0]).sort((p, q) => p - q);
-  const per = gaps[0];  // the pace: the shortest gap between moves (a pause at an edge is two steps)
+  /* the pace: the gaps' mean, those at an edge left out (two steps there). Until 2026-12-21 the shortest gap: the row steps
+     on 20 ms frames, so that ran up to 20 ms a pixel ahead, and even a perfect hand never reached the top. */
+  const even = gaps.filter((g) => g < 1.6 * gaps[0]);
+  const per = even.reduce((p, q) => p + q, 0) / even.length;
   // the tower's top under this row
   let tl = null;
   for (let x = 0; x < 12; x++) if (y + 1 < 12 && v[y + 1][x] >= 2) { tl = x; break; }
