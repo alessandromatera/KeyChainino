@@ -120,7 +120,7 @@ def main():
         lib0 = sorted(L.library() or [])
         L.ask("BYE")
         L.close()
-        r, s = update(stock, whole=True)
+        r, s = update(stock, stream=stock.all)
         t, im = back_image()
         L = Link()
         lib1 = sorted(L.library() or [])

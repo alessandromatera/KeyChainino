@@ -684,14 +684,15 @@ falling pile on the matrix.
 **Your own games.** The stream is written over whatever lies in its way, and a game can lie there: where a stock game was
 taken out, or where the stock games of an older firmware ended. So KC Studio lists the library first (`LIB`, and `GAMES`, whose
 flag 0x10 marks a game that isn't a stock one), ends the stream before the first of yours, and installs the remaining stock
-games one at a time around it (9.6). A stock game with no room, or with the name of one of yours, stays out, and the page says so. The
-drive, the rescue and `kc_link.py` don't look: they write the whole image.
+games one at a time around it (9.6). A stock game with no room, or with the name of one of yours, stays out, and the page says so. `kc_link.py`
+does the same, but has the stock games only as the `.uf2` places them: one whose place yours has taken stays out. The drive and the
+rescue don't look: they write the whole image.
 
 If anything cuts it half way (the cable, a closed tab), the board opens the drive: drag the `.uf2` onto it. **The bootloader
 and the saves are never touched by an update**, so records, pictures and the clock's settings stay.
 
 `python3 firmware/tools/kc_link.py --update FILE` does the same from a terminal (a `.uf2` or a `.bin`): it compares the
-file's family with INFO's `family=` first, and checks the library afterwards.
+file's family with INFO's `family=` first, keeps your own games, and checks the library afterwards.
 
 The board checks that an image is whole and made for the KC-USB, not who made it: a firmware file is a program (9.9).
 
